@@ -256,6 +256,13 @@ class CoinsnapBIF_Security {
 		$url = self::webhook_url( $provider );
 
 		$list = self::api( $cfg, 'GET', '/webhooks' );
+		if ( 'coinsnap' === $provider && 400 === $list['code'] ) {
+			// Coinsnap's answer for a store without webhooks ("No webhooks found."): an empty list.
+			$list = array(
+				'code' => 200,
+				'body' => array(),
+			);
+		}
 		if ( 200 !== $list['code'] || ! is_array( $list['body'] ) ) {
 			self::log( 'info', 'webhook list failed' );
 			return false;
