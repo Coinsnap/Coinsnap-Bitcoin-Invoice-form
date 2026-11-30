@@ -476,7 +476,11 @@ class CoinsnapBIF_Services_Payment_Service {
 		}
 
 		$status = (string) $transaction->payment_status;
-		if ( 'unpaid' === $status ) {
+		// At most one API call per invoice every 10 seconds, however often the page polls;
+		// in between the answer is the stored status.
+		$throttle = 'coinsnapbif_poll_' . md5( $invoice_id );
+		if ( 'unpaid' === $status && false === get_transient( $throttle ) ) {
+			set_transient( $throttle, 1, 10 );
 			$provider = 'btcpay' === $transaction->payment_provider ? 'btcpay' : 'coinsnap';
 			try {
 				$invoice = Security::fetch_invoice( $provider, $invoice_id );
