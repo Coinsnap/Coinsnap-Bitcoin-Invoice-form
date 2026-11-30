@@ -11,6 +11,7 @@ namespace CoinsnapBIF\Providers\Payment;
 
 use CoinsnapBIF\Admin\CoinsnapBIF_Admin_Settings as Settings;
 use CoinsnapBIF\CoinsnapBIF_Constants;
+use CoinsnapBIF\Util\CoinsnapBIF_Logger;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -120,6 +121,13 @@ class BTCPayProvider implements PaymentProviderInterface {
 		$res     = wp_remote_request( $url, $args );
 		do_action( 'wpbn_btcpay_response', $res, $form_id );
 		if ( is_wp_error( $res ) ) {
+			CoinsnapBIF_Logger::warning(
+				'BTCPay invoice creation failed: HTTP request error',
+				array(
+					'form_id' => $form_id,
+					'error'   => $res->get_error_message(),
+				)
+			);
 			return array();
 		}
 		$code = wp_remote_retrieve_response_code( $res );
@@ -132,6 +140,14 @@ class BTCPayProvider implements PaymentProviderInterface {
 				'payment_url' => $payment_url,
 			) : array();
 		}
+		CoinsnapBIF_Logger::error(
+			'BTCPay invoice creation failed: Invalid response',
+			array(
+				'form_id'     => $form_id,
+				'status_code' => $code,
+				'message'     => \CoinsnapBIF\Services\CoinsnapBIF_Security::api_reason( array( 'code' => (int) $code, 'body' => $body ) ),
+			)
+		);
 		return array();
 	}
 

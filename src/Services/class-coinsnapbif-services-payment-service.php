@@ -312,7 +312,7 @@ class CoinsnapBIF_Services_Payment_Service {
 				),
 			);
 
-		} catch ( \Exception $e ) {
+		} catch ( \Throwable $e ) {
 			CoinsnapBIF_Logger::error( 'Exception in create_invoice', array(
 				'form_id' => $form_id,
 				'error'   => get_class( $e ),

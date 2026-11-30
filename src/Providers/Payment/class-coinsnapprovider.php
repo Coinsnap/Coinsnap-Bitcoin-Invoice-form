@@ -202,6 +202,7 @@ class CoinsnapProvider implements PaymentProviderInterface {
 					array(
 						'form_id'     => $form_id,
 						'status_code' => $code,
+						'message'     => \CoinsnapBIF\Services\CoinsnapBIF_Security::api_reason( array( 'code' => (int) $code, 'body' => $body ) ),
 					)
 				);
 			}

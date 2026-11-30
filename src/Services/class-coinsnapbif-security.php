@@ -29,6 +29,9 @@ class CoinsnapBIF_Security {
 	/** Webhook records, one per provider: [provider => [id, secret, url, store_id]]. */
 	public const WEBHOOK_OPTION = 'coinsnapbif_webhook';
 
+	/** Transient prefix: why the last webhook registration of a provider failed. */
+	public const WEBHOOK_ERROR = 'coinsnapbif_webhook_error_';
+
 	/** One-time state for the BTCPay connect wizard. */
 	public const STATE_KEY = 'coinsnapbif_btcpay_state';
 
@@ -204,14 +207,59 @@ class CoinsnapBIF_Security {
 		$response = wp_remote_request( $cfg['url'] . '/api/v1/stores/' . rawurlencode( $cfg['store_id'] ) . $path, $args );
 		if ( is_wp_error( $response ) ) {
 			return array(
-				'code' => 0,
-				'body' => null,
+				'code'  => 0,
+				'body'  => null,
+				'error' => $response->get_error_message(),
 			);
 		}
 		return array(
 			'code' => (int) wp_remote_retrieve_response_code( $response ),
 			'body' => json_decode( (string) wp_remote_retrieve_body( $response ), true ),
 		);
+	}
+
+	/**
+	 * Why the API refused a call, in its own words: plain text, at most 200 characters.
+	 * Falls back to the HTTP status. Shown to the admin and logged, never to visitors.
+	 *
+	 * @param array $r Answer: code, body and, for a network error, error.
+	 */
+	public static function api_reason( array $r ): string {
+		$b          = $r['body'] ?? null;
+		$candidates = is_array( $b )
+			? array( $b['message'] ?? null, $b['error'] ?? null, $b['errors'][0]['message'] ?? null, $b[0]['message'] ?? null )
+			: array();
+		$candidates[] = $r['error'] ?? null;
+		foreach ( $candidates as $c ) {
+			if ( is_string( $c ) && '' !== trim( $c ) ) {
+				return mb_substr( sanitize_text_field( $c ), 0, 200 );
+			}
+		}
+		return ( (int) ( $r['code'] ?? 0 ) ) > 0 ? 'HTTP ' . (int) $r['code'] : '';
+	}
+
+	/**
+	 * The reason the last webhook registration of a provider failed, '' after a success.
+	 *
+	 * @param string $provider Provider.
+	 */
+	public static function webhook_error( string $provider ): string {
+		$reason = get_transient( self::WEBHOOK_ERROR . $provider );
+		return is_string( $reason ) ? $reason : '';
+	}
+
+	/**
+	 * Log a refused webhook call with its HTTP status and reason, and keep the reason for the admin.
+	 *
+	 * @param string $provider Provider.
+	 * @param string $what     Fixed log reason.
+	 * @param array  $r        API answer.
+	 */
+	private static function webhook_failed( string $provider, string $what, array $r ): bool {
+		$reason = self::api_reason( $r );
+		self::log( 'info', $what, '', sprintf( 'status=%d message=%s', (int) ( $r['code'] ?? 0 ), '' !== $reason ? $reason : '-' ) );
+		set_transient( self::WEBHOOK_ERROR . $provider, $reason, DAY_IN_SECONDS );
+		return false;
 	}
 
 	/**
@@ -256,16 +304,16 @@ class CoinsnapBIF_Security {
 		$url = self::webhook_url( $provider );
 
 		$list = self::api( $cfg, 'GET', '/webhooks' );
-		if ( 'coinsnap' === $provider && 400 === $list['code'] ) {
-			// Coinsnap's answer for a store without webhooks ("No webhooks found."): an empty list.
+		if ( 'coinsnap' === $provider && 400 === $list['code']
+			&& is_array( $list['body'] ) && 'No webhooks found.' === ( $list['body']['message'] ?? '' ) ) {
+			// Coinsnap's answer for a store without webhooks: an empty list.
 			$list = array(
 				'code' => 200,
 				'body' => array(),
 			);
 		}
 		if ( 200 !== $list['code'] || ! is_array( $list['body'] ) ) {
-			self::log( 'info', 'webhook list failed' );
-			return false;
+			return self::webhook_failed( $provider, 'webhook list failed', $list );
 		}
 		$existingId = '';
 		foreach ( $list['body'] as $wh ) {
@@ -300,8 +348,7 @@ class CoinsnapBIF_Security {
 			: self::api( $cfg, 'POST', '/webhooks', $body );
 
 		if ( $r['code'] < 200 || $r['code'] >= 300 ) {
-			self::log( 'info', 'webhook register failed' );
-			return false;
+			return self::webhook_failed( $provider, 'webhook register failed', $r );
 		}
 		$res = is_array( $r['body'] ) ? $r['body'] : array();
 		// The provider's answer is the secret it signs with; ours if it echoes none.
@@ -310,6 +357,7 @@ class CoinsnapBIF_Security {
 		}
 		$id = '' !== $existingId ? $existingId : (string) ( $res['id'] ?? '' );
 		self::save_record( $cfg, $secret, $id );
+		delete_transient( self::WEBHOOK_ERROR . $provider );
 		return true;
 	}
 
@@ -578,13 +626,15 @@ class CoinsnapBIF_Security {
 	 * @param string $level     'security' (someone may be faking a payment) or 'info'.
 	 * @param string $reason    Fixed reason.
 	 * @param string $invoiceId Invoice ID from the request.
+	 * @param string $detail    HTTP status and the API's reason, for a refused API call.
 	 */
-	public static function log( string $level, string $reason, string $invoiceId = '' ): void {
+	public static function log( string $level, string $reason, string $invoiceId = '', string $detail = '' ): void {
 		if ( 'security' === $level && ! self::security_log_allowed() ) {
 			return;
 		}
 		$id   = substr( (string) preg_replace( '/[^A-Za-z0-9_-]/', '', $invoiceId ), 0, 64 );
-		$line = sprintf( '%s webhook reason=%s invoice=%s', strtoupper( $level ), $reason, '' !== $id ? $id : '-' );
+		$line = sprintf( '%s webhook reason=%s invoice=%s', strtoupper( $level ), $reason, '' !== $id ? $id : '-' )
+			. ( '' !== $detail ? ' ' . $detail : '' );
 		if ( 'security' === $level ) {
 			CoinsnapBIF_Logger::error( $line );
 		} else {
