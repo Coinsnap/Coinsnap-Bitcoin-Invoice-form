@@ -116,10 +116,14 @@ class CoinsnapBIF_Plugin {
             if(current_user_can('manage_options') && !empty($coinsnap_url) && !empty($coinsnap_api_key) && !empty($coinsnap_store_id)
                 && !CoinsnapBIF_Security::is_connected($this->getPaymentProvider())){
                 $url = wp_nonce_url(admin_url('admin-post.php?action=coinsnapbif_register_webhook'), 'coinsnapbif_register_webhook');
-                printf('<div class="notice notice-warning"><p>%s <a class="button" href="%s">%s</a></p></div>',
+                $reason = CoinsnapBIF_Security::webhook_error($this->getPaymentProvider());
+                printf('<div class="notice notice-warning"><p>%s <a class="button" href="%s">%s</a></p>%s</div>',
                     esc_html__('Bitcoin Invoice Form: payments are not confirmed by webhook until the webhook is connected.', 'coinsnap-bitcoin-invoice-form'),
                     esc_url($url),
-                    esc_html__('Connect webhook', 'coinsnap-bitcoin-invoice-form'));
+                    esc_html__('Connect webhook', 'coinsnap-bitcoin-invoice-form'),
+                    $reason === '' ? '' : '<p>' . esc_html(sprintf(
+                        /* translators: %s: reason given by the payment provider */
+                        __('The payment provider refused the webhook: %s', 'coinsnap-bitcoin-invoice-form'), $reason)) . '</p>');
             }
             $webhook_result = filter_input(INPUT_GET,'coinsnapbif_webhook',FILTER_SANITIZE_FULL_SPECIAL_CHARS);
             if($webhook_result === 'ok' || $webhook_result === 'failed'){
@@ -312,18 +316,20 @@ class CoinsnapBIF_Plugin {
                 
         if(!empty($coinsnap_url) && !empty($coinsnap_api_key) && !empty($coinsnap_store_id)){
                 
-            // Create payment provider and get store data
-            $payment_provider = CoinsnapBIF_Util_Provider_Factory::payment_for_form( $this->post_id );
-            $store = $payment_provider->get_store();
-                
             try {
+                    // Create payment provider and get store data
+                    $payment_provider = CoinsnapBIF_Util_Provider_Factory::payment_for_form( $this->post_id );
+                    $store = $payment_provider->get_store();
+
                     if (isset($store['code']) && $store['code'] === 200){
                         // Report only; the webhook is registered by an admin action, not on page views.
                         $connected = CoinsnapBIF_Security::is_connected($this->getPaymentProvider());
+                        $webhook_error = $connected ? '' : CoinsnapBIF_Security::webhook_error($this->getPaymentProvider());
                         $response = [
                             'result' => $connected,
                             'message' => __('Bitcoin Invoice Form: Connection to server is established.', 'coinsnap-bitcoin-invoice-form') . ' ' . esc_html($coinsnap_provider) . '<br/>'
                                 . ($connected ? esc_html__('Webhook: connected', 'coinsnap-bitcoin-invoice-form') : esc_html__('Webhook: not connected', 'coinsnap-bitcoin-invoice-form'))
+                                . ($webhook_error !== '' ? ' (' . esc_html($webhook_error) . ')' : '')
                         ];
                         $this->sendJsonResponse($response);
                     }
@@ -336,7 +342,7 @@ class CoinsnapBIF_Plugin {
         
                     }
             }
-            catch (\Exception $e) {
+            catch (\Throwable $e) {
                 
                 $response = [
                     'result' => false,
