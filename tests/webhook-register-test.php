@@ -117,7 +117,7 @@ namespace {
 				'coinsnap, refused with markup and a very long message: plain text, at most 200 characters' );
 		}
 		if ( 0 === $i ) {
-			$check( false !== strpos( $GLOBALS['log'], 'status=400' ) && false !== strpos( $GLOBALS['log'], 'Webhook URL must be a valid HTTPS URL.' ), 'refusal is logged with the HTTP status and the reason' );
+			$check( 1 === preg_match( '/^error .*status=400 message=Webhook URL must be a valid HTTPS URL\./m', $GLOBALS['log'] ), 'refusal is logged at error level with the HTTP status and the reason' );
 			$check( false === strpos( $GLOBALS['log'], '"key"' ) && isset( $w[0]['body']['secret'] ) && false === strpos( $GLOBALS['log'], $w[0]['body']['secret'] ), 'the log has neither the API key nor the webhook secret' );
 		}
 	}

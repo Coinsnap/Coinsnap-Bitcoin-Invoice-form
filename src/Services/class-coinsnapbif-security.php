@@ -257,7 +257,8 @@ class CoinsnapBIF_Security {
 	 */
 	private static function webhook_failed( string $provider, string $what, array $r ): bool {
 		$reason = self::api_reason( $r );
-		self::log( 'info', $what, '', sprintf( 'status=%d message=%s', (int) ( $r['code'] ?? 0 ), '' !== $reason ? $reason : '-' ) );
+		// Error level, so it is written at the default log level.
+		CoinsnapBIF_Logger::error( sprintf( 'webhook reason=%s status=%d message=%s', $what, (int) ( $r['code'] ?? 0 ), '' !== $reason ? $reason : '-' ) );
 		set_transient( self::WEBHOOK_ERROR . $provider, $reason, DAY_IN_SECONDS );
 		return false;
 	}
@@ -626,15 +627,13 @@ class CoinsnapBIF_Security {
 	 * @param string $level     'security' (someone may be faking a payment) or 'info'.
 	 * @param string $reason    Fixed reason.
 	 * @param string $invoiceId Invoice ID from the request.
-	 * @param string $detail    HTTP status and the API's reason, for a refused API call.
 	 */
-	public static function log( string $level, string $reason, string $invoiceId = '', string $detail = '' ): void {
+	public static function log( string $level, string $reason, string $invoiceId = '' ): void {
 		if ( 'security' === $level && ! self::security_log_allowed() ) {
 			return;
 		}
 		$id   = substr( (string) preg_replace( '/[^A-Za-z0-9_-]/', '', $invoiceId ), 0, 64 );
-		$line = sprintf( '%s webhook reason=%s invoice=%s', strtoupper( $level ), $reason, '' !== $id ? $id : '-' )
-			. ( '' !== $detail ? ' ' . $detail : '' );
+		$line = sprintf( '%s webhook reason=%s invoice=%s', strtoupper( $level ), $reason, '' !== $id ? $id : '-' );
 		if ( 'security' === $level ) {
 			CoinsnapBIF_Logger::error( $line );
 		} else {
