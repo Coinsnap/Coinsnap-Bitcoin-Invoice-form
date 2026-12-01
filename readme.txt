@@ -5,7 +5,7 @@ Tags: bitcoin, lightning, invoice payments, bitcoin invoice, btcpay server
 Requires at least: 6.2
 Tested up to: 6.9.9
 Requires PHP: 7.4
-Stable tag: 1.1.2
+Stable tag: 1.1.3
 License: GPL2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -181,6 +181,13 @@ Depending on the merchant setup and supported partner integrations, Bitcoin paym
 10. Bitcoin and Lightning payment QR code
 
 == Changelog ==
+
+= 1.1.3 :: 2026-12-01 =
+* Fixed: on a new Coinsnap store that has no webhook yet, the settings showed "Webhook: not connected" and the webhook was never created. It is now created when you save the settings or click "Connect webhook".
+* When Coinsnap or BTCPay Server refuses the webhook, the admin notice and the connection status now show the payment server's reason (for example, that the site must be reachable over HTTPS), and the reason is written to the plugin log.
+* A refused invoice is now written to the plugin log with the payment server's reason. What the buyer sees is unchanged.
+* While the payment window is open, the plugin asks the payment server about an invoice at most once every 10 seconds. If no webhook arrives, "paid" can appear up to 10 seconds later than before.
+* Fixed: an unexpected error during the connection check or while creating an invoice now gives an error message instead of a critical error page.
 
 = 1.1.2 :: 2026-11-22 =
 * Security: webhooks are accepted only with a valid signature, and a payment is confirmed only after the invoice is fetched from Coinsnap or BTCPay Server and its form, transaction, amount and currency match.
