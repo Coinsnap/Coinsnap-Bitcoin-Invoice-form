@@ -7,11 +7,18 @@
  * when an invoice is created (one case per provider and kind of form). For every case this test creates
  * the same form, posts the same form fields to the public route POST coinsnapbif/v1/payment/create, catches
  * the create-invoice request and compares its body with the recording:
- *   - every key recorded before is present, with the same value and the same type (string stays string,
- *     number stays number), at the top level, in metadata and below;
+ *   - every key recorded before is present, with the same value and the same type, at the top level, in
+ *     metadata and below. Types are string, number, boolean, null, list, object: a numeric string versus a
+ *     number fails ("21000" is not 21000). An integer and a float count as the same type and are compared
+ *     by value (18 equals 18.0), because JSON encoders do not keep that difference reliably;
  *   - a key that was not recorded before fails, unless it is in $allowed_new_keys with a reason;
- *   - HTTP method and URL path are the same (host and store ID replaced by placeholders).
- * Header names are printed when they differ (INFO), never compared as values.
+ *   - HTTP method and URL path are the same (host and store ID replaced by placeholders);
+ *   - every header NAME recorded for the case is sent (case-insensitive); a missing one fails, an additional
+ *     one is printed as INFO. Header values are never recorded, compared or printed;
+ *   - fields the recording shows with the same placeholder for one value (<orderId>: top-level orderId,
+ *     metadata.orderId, metadata.transaction_id; <formId> / <formId:number>: metadata.form_id, metadata.formId)
+ *     carry the same actual value in the request, checked before the values are replaced by placeholders;
+ *   - a case where the plugin makes no create-invoice request fails ("one create-invoice request").
  *
  * It drives the plugin only through its public surface (the REST route, the form post type and its post meta,
  * the bif_settings option), so it runs unchanged before and after the move to coinsnap-core. The payment
@@ -159,6 +166,30 @@ function p_type( $v ): string {
 	return gettype( $v ); // string, boolean, NULL
 }
 
+/**
+ * Actual values (before normalising) of every field the recording shows with a single-value placeholder,
+ * grouped by the value the placeholder stands for: [group => [path => value as string]].
+ * <version> is left out: it stands for two values (plugin and WordPress version).
+ */
+function p_placeholder_values( $recorded, $actual, string $path, array &$seen ): void {
+	$groups = array( '<orderId>' => 'order ID', '<formId>' => 'form ID', '<formId:number>' => 'form ID' );
+	if ( is_array( $recorded ) ) {
+		if ( ! is_array( $actual ) ) {
+			return;
+		}
+		foreach ( $recorded as $k => $v ) {
+			if ( array_key_exists( $k, $actual ) ) {
+				p_placeholder_values( $v, $actual[ $k ], ( '' === $path ? '' : "$path." ) . $k, $seen );
+			}
+		}
+		return;
+	}
+	if ( is_string( $recorded ) && isset( $groups[ $recorded ] ) && ( is_scalar( $actual ) || null === $actual ) ) {
+		// Compared as text: 18 and "18" are the same form ID here (the type is checked by the body comparison).
+		$seen[ $groups[ $recorded ] ][ $path ] = is_string( $actual ) ? $actual : (string) wp_json_encode( $actual );
+	}
+}
+
 /** JSON for messages: readable, not escaped. */
 function p_json( $v ): string {
 	return (string) wp_json_encode( $v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
@@ -260,8 +291,18 @@ foreach ( $fixture['cases'] as $case ) {
 	$url = strtr( $u['scheme'] . '://<host>' . ( $u['path'] ?? '' ), $ctx['secrets'] );
 	$rec = $case['request'];
 	p_ok( "$id: same method and URL path", $rec['method'] === $r['method'] && $rec['url'] === $url, 'before ' . $rec['method'] . ' ' . $rec['url'] . ', now ' . $r['method'] . ' ' . $url );
-	if ( $rec['header_names'] !== $r['header_names'] ) {
-		echo "INFO $id: header names before [" . implode( ', ', $rec['header_names'] ) . '], now [' . implode( ', ', $r['header_names'] ) . "]\n";
+	// Header NAMES only, case-insensitive. Values are never looked at.
+	$now_names = array_map( 'strtolower', array_map( 'strval', $r['header_names'] ) );
+	$missing   = array_values( array_filter( $rec['header_names'], function ( $n ) use ( $now_names ) {
+		return ! in_array( strtolower( (string) $n ), $now_names, true );
+	} ) );
+	p_ok( "$id: every recorded header name is sent", array() === $missing, 'missing: ' . implode( ', ', $missing ) );
+	$rec_names = array_map( 'strtolower', array_map( 'strval', $rec['header_names'] ) );
+	$extra     = array_values( array_filter( $r['header_names'], function ( $n ) use ( $rec_names ) {
+		return ! in_array( strtolower( (string) $n ), $rec_names, true );
+	} ) );
+	if ( $extra ) {
+		echo "INFO $id: additional header names: " . implode( ', ', $extra ) . "\n";
 	}
 
 	$body = json_decode( $r['body'], true );
@@ -269,6 +310,20 @@ foreach ( $fixture['cases'] as $case ) {
 		p_ok( "$id: request body is a JSON object", false, substr( $r['body'], 0, 200 ) );
 		continue;
 	}
+	// One value per placeholder: fields recorded with the same placeholder must carry the same actual value.
+	$seen = array();
+	p_placeholder_values( $rec['body'], $body, '', $seen );
+	$split = array();
+	foreach ( $seen as $group => $values ) {
+		if ( count( array_unique( array_values( $values ) ) ) > 1 ) {
+			$parts = array();
+			foreach ( $values as $path => $v ) {
+				$parts[] = "$path=$v";
+			}
+			$split[] = $group . ': ' . implode( ', ', $parts );
+		}
+	}
+	p_ok( "$id: fields recorded as one order ID (and one form ID) carry one value", array() === $split, implode( '; ', $split ) );
 	$diffs = array();
 	p_diff( $rec['body'], p_normalise( $body, $ctx ), '', $allowed_new_keys, $diffs );
 	p_ok( "$id: body has every recorded key with the same value and type, and no unlisted new key", array() === $diffs, count( $diffs ) . ' difference(s)' );
