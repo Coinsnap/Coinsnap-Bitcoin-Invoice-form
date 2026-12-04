@@ -59,11 +59,6 @@ spl_autoload_register(
 			'CoinsnapBIF_Plugin'                                  => 'class-coinsnapbif-plugin',
 			'CoinsnapBIF_Constants'                               => 'class-coinsnapbif-constants',
 
-			// Admin classes.
-			'Admin\\CoinsnapBIF_Admin_Logs_Page'                  => 'Admin/class-coinsnapbif-admin-logs-page',
-			'Admin\\CoinsnapBIF_Admin_Settings'                   => 'Admin/class-coinsnapbif-admin-settings',
-			'Admin\\CoinsnapBIF_Admin_Transactions_Page'          => 'Admin/class-coinsnapbif-admin-transactions-page',
-
 			// CPT classes.
 			'CPT\\CoinsnapBIF_CPT_Invoice_Form_Post_Type'         => 'CPT/class-coinsnapbif-cpt-invoice-form-post-type',
 
@@ -75,21 +70,13 @@ spl_autoload_register(
 
 			// Services classes.
 			'Services\\CoinsnapBIF_Services_Payment_Service'      => 'Services/class-coinsnapbif-services-payment-service',
-			'Services\\CoinsnapBIF_Security'                      => 'Services/class-coinsnapbif-security',
 			'Services\\CoinsnapBIF_Invoice_Metadata'              => 'Services/class-coinsnapbif-invoice-metadata',
 
 			// Shortcode classes.
 			'Shortcode\\CoinsnapBIF_Shortcode_Invoice_Form_Shortcode' => 'Shortcode/class-coinsnapbif-shortcode-invoice-form-shortcode',
 
 			// Util classes.
-			'Util\\CoinsnapBIF_Logger'                            => 'Util/class-coinsnapbif-logger',
-			'Util\\CoinsnapBIF_Log_Levels'                        => 'Util/class-coinsnapbif-log-levels',
 			'Util\\CoinsnapBIF_Util_Provider_Factory'             => 'Util/class-coinsnapbif-util-provider-factory',
-
-			// Payment Provider classes.
-			'Providers\\Payment\\BTCPayProvider'          => 'Providers/Payment/class-btcpayprovider',
-			'Providers\\Payment\\CoinsnapProvider'        => 'Providers/Payment/class-coinsnapprovider',
-			'Providers\\Payment\\PaymentProviderInterface' => 'Providers/Payment/class-paymentproviderinterface',
 		);
 
 		// Check if this is a WordPress-style class name.
