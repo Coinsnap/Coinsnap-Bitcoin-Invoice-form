@@ -4,6 +4,10 @@
 //    e2e_http_log (priority 0, returns $pre unchanged). Key values themselves are never stored.
 // 2) Coinsnap's legacy path /api/stores/... answers 404 like the real API (the shared fake only covers /api/v1/).
 // 3) Anything still unanswered after the fakes (priority 1000) is refused: nothing leaves the container.
+// Does nothing unless the throwaway test site opts in (wp-config.php: define( 'COINSNAPBIF_TEST_FAKES', true );).
+if ( ! defined( 'ABSPATH' ) || ! defined( 'COINSNAPBIF_TEST_FAKES' ) || true !== COINSNAPBIF_TEST_FAKES ) {
+	return;
+}
 add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 	$key = '';
 	foreach ( (array) ( $args['headers'] ?? array() ) as $k => $v ) {

@@ -1,0 +1,5 @@
+# Files left out of a wordpress.org deploy (e.g. 10up/action-wordpress-plugin-deploy). Nothing at runtime reads them.
+/tests
+/.git
+/.gitattributes
+/.distignore

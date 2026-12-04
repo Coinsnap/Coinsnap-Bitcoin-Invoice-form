@@ -4,6 +4,10 @@
 // the default key BTCKEY_fake5678 has the four store permissions for BTCSTORE1.
 // State: fake_btc_invoices, fake_btc_webhooks, fake_btcpay_down (1 = invoice GET answers 502).
 // Every request is appended to option fake_btc_log as "METHOD path" (no headers, no bodies).
+// Does nothing unless the throwaway test site opts in (wp-config.php: define( 'COINSNAPBIF_TEST_FAKES', true );).
+if ( ! defined( 'ABSPATH' ) || ! defined( 'COINSNAPBIF_TEST_FAKES' ) || true !== COINSNAPBIF_TEST_FAKES ) {
+	return;
+}
 add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 	$host = 'https://btcpay.fake.test';
 	if ( 0 !== strpos( $url, $host . '/' ) ) {

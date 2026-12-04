@@ -6,7 +6,8 @@
 # The site needs an administrator admin / admin-pass-test, a subscriber sub / sub-pass-test, and these
 # mu-plugins: the shared fake Coinsnap API (_shared/fake-coinsnap-mu-plugin.php: store STORE1, key
 # TESTKEY_abcd1234), tests/fixtures/mu/fake-btcpay-mu-plugin.php (https://btcpay.fake.test, store
-# BTCSTORE1) and tests/fixtures/mu/net-guard-mu-plugin.php (records requests, blocks everything else).
+# BTCSTORE1) and tests/fixtures/mu/net-guard-mu-plugin.php (records requests, blocks everything else); the two
+# fixtures act only with define( 'COINSNAPBIF_TEST_FAKES', true ) in wp-config.php.
 # It overwrites the bif_settings option (restored to the test values at the end), never a real store.
 #
 # It drives the plugin only through what a browser does (wp-admin pages, options.php, admin-ajax.php,

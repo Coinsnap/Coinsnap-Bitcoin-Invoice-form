@@ -1,0 +1,2 @@
+# Release archives (GitHub zip, git archive) leave out the tests and their fakes; nothing at runtime reads tests/.
+/tests export-ignore
