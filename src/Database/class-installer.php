@@ -18,6 +18,18 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Installer {
 
+    /** Schema and data version: '2' = payment_invoice_id index and coinsnap-core amount records for open invoices. */
+    public const DB_VERSION = '2';
+
+    /** Option holding the version the site's data is at (absent before the move to coinsnap-core). */
+    public const VERSION_OPTION = 'coinsnapbif_db_version';
+
+    /** Option holding the last row id given an amount record, while the upgrade runs over several requests. */
+    public const CURSOR_OPTION = 'coinsnapbif_upgrade_cursor';
+
+    /** Rows handled per request by the upgrade. */
+    public const BATCH = 500;
+
     /**
      * Get invoices table name with prefix.
      *
@@ -79,8 +91,67 @@ class Installer {
             KEY invoice_number (invoice_number),
             KEY customer_email (customer_email),
             KEY payment_status (payment_status),
-            KEY payment_provider (payment_provider)
+            KEY payment_provider (payment_provider),
+            KEY payment_invoice_id (payment_invoice_id)
         ) $charset_collate;";
         \dbDelta( $sql );
+    }
+
+    /**
+     * Run the upgrade on plugins_loaded when the data is older than DB_VERSION and the running core can take
+     * payments (it writes core's amount records). Until then no invoice is created and webhooks are refused.
+     */
+    public static function maybe_upgrade(): void {
+        if ( version_compare( (string) get_option( self::VERSION_OPTION, '1' ), self::DB_VERSION, '>=' ) ) {
+            return;
+        }
+        if ( ! function_exists( 'coinsnapbif_core_ok' ) || ! coinsnapbif_core_ok() ) {
+            return;
+        }
+        self::upgrade();
+    }
+
+    /**
+     * Upgrade from 1.1.x (own payment code) to coinsnap-core:
+     * 1. dbDelta adds the index payment_invoice_id (not unique: rows of old versions are not checked for
+     *    duplicates). The table keeps its form_id column; core is told so (source_column).
+     * 2. Every unpaid or failed (expired, may still be paid late) row with an invoice ID gets core's amount
+     *    record with the amount and currency it was created for, so core accepts its payment; core refuses a
+     *    Settled invoice without a record. Rows are handled BATCH at a time, one batch per request.
+     * 3. The version option is set. Running it again after that changes nothing.
+     */
+    public static function upgrade(): void {
+        global $wpdb;
+        if ( version_compare( (string) get_option( self::VERSION_OPTION, '1' ), self::DB_VERSION, '>=' ) ) {
+            return;
+        }
+        self::activate();
+
+        $table  = self::table_name( $wpdb );
+        $cursor = (int) get_option( self::CURSOR_OPTION, 0 );
+        $wpdb->last_error = '';
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- one-time upgrade.
+        $rows = $wpdb->get_results(
+            $wpdb->prepare(
+                "SELECT id, payment_invoice_id, amount, currency FROM %i WHERE id > %d AND payment_status IN ('unpaid','failed') AND payment_invoice_id <> '' ORDER BY id ASC LIMIT %d",
+                $table,
+                $cursor,
+                self::BATCH
+            )
+        );
+        if ( ! is_array( $rows ) || '' !== (string) $wpdb->last_error ) {
+            return; // Not read: try again on the next request, never mark it done.
+        }
+        $core = coinsnapbif_core();
+        foreach ( $rows as $row ) {
+            \CoinsnapCore\Webhook\InvoiceCheck::record( $core, (string) $row->payment_invoice_id, sprintf( '%.8F', (float) $row->amount ), (string) $row->currency );
+            $cursor = (int) $row->id;
+        }
+        if ( count( $rows ) >= self::BATCH ) {
+            update_option( self::CURSOR_OPTION, $cursor, false );
+            return;
+        }
+        delete_option( self::CURSOR_OPTION );
+        update_option( self::VERSION_OPTION, self::DB_VERSION, false );
     }
 }
