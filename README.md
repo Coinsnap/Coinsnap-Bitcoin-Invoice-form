@@ -178,6 +178,14 @@ Depending on the merchant setup and supported partner integrations, Bitcoin paym
 
 Yes. The plugin is open source under GPL-2.0.
 
+## Development
+
+The payment layer (Coinsnap and BTCPay Server API, webhook signatures and registration, the BTCPay connect flow, and the settings, transactions and logs screens) comes from the shared library [coinsnap-core](https://github.com/Coinsnap/coinsnap-core), installed with Composer and committed in `vendor/`, so the plugin works as downloaded. The main plugin file includes `vendor/coinsnap/coinsnap-core/coinsnap-core.php` directly (never `vendor/autoload.php`): when several Coinsnap plugins are active, the newest bundled copy runs.
+
+To update the library: change the version in `composer.json`, run `composer update coinsnap/coinsnap-core`, commit `composer.json`, `composer.lock` and `vendor/`, then run the tests.
+
+Tests (see the header of each file for how to run it): plain PHP `php tests/<name>.php` for `amounts`, `core-bundle` (`--verify` reinstalls from the lock file and compares), `discount-metabox`, `invoice-metadata`, `rest-routes`, `static-checks`, `webhook-register`; inside a throwaway WordPress `wp eval-file` for `core-upgrade`, `parity`, `payment-confirmation`, `security-rows`, `uninstall`; over HTTP against a throwaway site `tests/admin-e2e-test.sh` and `tests/admin-screens-test.sh`.
+
 ## Changelog
 
 ### 1.1.3 — 2026-12-01

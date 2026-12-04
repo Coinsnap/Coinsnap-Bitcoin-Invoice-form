@@ -74,9 +74,26 @@ register_shutdown_function( function () use ( $ids, $saved_version ) {
 	}
 	update_option( Installer::VERSION_OPTION, false === $saved_version ? Installer::DB_VERSION : $saved_version, false );
 } );
+// The log of 1.1.3: bif-<token>.log plus one rotated copy.
+$log_dir   = wp_upload_dir()['basedir'] . '/bif-logs';
+$token     = str_repeat( 'ab', 16 );
+$old_log   = $log_dir . '/bif-' . $token . '.log';
+$core_log  = coinsnapbif_logger()->get_log_file_path();
+wp_mkdir_p( $log_dir );
+@unlink( $log_dir . '/web.config' );
+file_put_contents( $old_log, "[2026-11-30 10:00:00] ERROR: line written by 1.1.3\n" );
+file_put_contents( $old_log . '.1', "[2026-11-29 10:00:00] ERROR: rotated line of 1.1.3\n" );
+$core_before = is_file( $core_log ) ? (string) file_get_contents( $core_log ) : '';
+update_option( 'coinsnapbif_log_token', $token, false );
+
 delete_option( Installer::VERSION_OPTION );
 $wpdb->last_error = '';
 Installer::upgrade();
+clearstatcache();
+$core_after = is_file( $core_log ) ? (string) file_get_contents( $core_log ) : '';
+u_ok( 'upgrade: the 1.1.3 log becomes core\'s log file (its lines first, core\'s lines kept), no file left under the old name', ! file_exists( $old_log ) && ! file_exists( $old_log . '.1' ) && 0 === strpos( $core_after, '[2026-11-30 10:00:00] ERROR: line written by 1.1.3' ) && false !== strpos( $core_after, $core_before ) );
+u_ok( 'upgrade: the rotated copy is kept as core\'s rotated copy; the token option is gone', ( file_exists( $core_log . '.1' ) && false !== strpos( (string) file_get_contents( $core_log . '.1' ), 'rotated line of 1.1.3' ) ) && false === get_option( 'coinsnapbif_log_token' ) );
+u_ok( 'upgrade: the log folder has .htaccess, index.php and web.config', is_file( $log_dir . '/.htaccess' ) && is_file( $log_dir . '/index.php' ) && is_file( $log_dir . '/web.config' ) );
 u_ok( 'upgrade: no database error', '' === (string) $wpdb->last_error, (string) $wpdb->last_error );
 u_ok( 'upgrade: coinsnapbif_db_version is 2', '2' === get_option( Installer::VERSION_OPTION ) );
 $settled = function ( $amount, $currency ) {

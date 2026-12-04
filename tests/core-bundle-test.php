@@ -168,7 +168,8 @@ t( 'the plugin has PHP files to check (' . count( $files ) . ')', count( $files 
 t( 'no plugin PHP file outside vendor/ contains vendor/autoload.php' . ( $autoload ? ': ' . implode( ', ', $autoload ) : '' ), array() === $autoload );
 t( 'no plugin PHP file outside vendor/ contains the old path' . ( $old_refs ? ': ' . implode( ', ', $old_refs ) : '' ), array() === $old_refs );
 t( 'no plugin PHP file outside vendor/ reads COINSNAP_CORE_PLUGIN_URL, _PLUGIN_DIR or _VERSION' . ( $consts ? ': ' . implode( ', ', $consts ) : '' ), array() === $consts );
-t( "exactly one plugin PHP file includes $include, and it is $main_file" . ( $includes ? ' (found: ' . implode( ', ', $includes ) . ')' : '' ), array( $main_file ) === $includes );
+// uninstall.php runs without the main file, so it includes the core's bootstrap itself (core README).
+t( "only $main_file (and uninstall.php) include $include" . ( $includes ? ' (found: ' . implode( ', ', $includes ) . ')' : '' ), in_array( $main_file, $includes, true ) && array() === array_diff( $includes, array( $main_file, 'uninstall.php' ) ) );
 
 // --verify: a fresh install from the lock gives the committed copy.
 if ( $verify ) {
