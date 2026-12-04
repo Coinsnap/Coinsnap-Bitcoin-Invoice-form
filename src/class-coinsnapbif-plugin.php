@@ -39,6 +39,8 @@ class CoinsnapBIF_Plugin {
 
 	/** Set once the webhook was checked with core's Registrar on an administrator's first admin page after the update. */
 	public const WEBHOOK_CHECKED_OPTION = 'coinsnapbif_webhook_checked';
+	public const WEBHOOK_CHECK_TRIES_OPTION = 'coinsnapbif_webhook_check_tries';
+	public const WEBHOOK_CHECK_MAX_TRIES    = 3;
 
 	/** Per-user transient with the last "Connect webhook" / settings-save result per provider. */
 	public const RESULTS_TRANSIENT = 'coinsnapbif_webhook_results_';
@@ -117,7 +119,7 @@ class CoinsnapBIF_Plugin {
 	 * core's Registrar lists the provider's webhooks and keeps ours when the saved record names it (no write;
 	 * a record from before 1.1.1 is tied to its store), or connects it when the provider has none of ours.
 	 * Never on a visitor's request; only for a user with manage_options; never forced, so it writes at the provider
-	 * only what Registrar::ensure() itself decides. Done for good once ensure() succeeded; after a failure core's
+	 * only what Registrar::ensure() itself decides. Done for good once ensure() succeeded or after three failed attempts; after a failure core's
 	 * back-off allows the next try at most every 5 minutes (guide 6.15: no registration on every page view).
 	 *
 	 * @return array|null Registrar::ensure() result, or null when nothing was checked.
@@ -130,9 +132,22 @@ class CoinsnapBIF_Plugin {
 		if ( get_option( self::WEBHOOK_CHECKED_OPTION ) || ! SettingsPage::is_configured( coinsnapbif_core() ) ) {
 			return null;
 		}
-		$result = Registrar::ensure( coinsnapbif_core() );
+		// During core's back-off ensure() asks the provider nothing; only real attempts are counted.
+		$waiting = false !== get_transient( Registrar::backoff_key( coinsnapbif_core() ) );
+		$result  = Registrar::ensure( coinsnapbif_core() );
 		if ( ! empty( $result['ok'] ) ) {
 			update_option( self::WEBHOOK_CHECKED_OPTION, '1', false );
+			delete_option( self::WEBHOOK_CHECK_TRIES_OPTION );
+		} elseif ( ! $waiting ) {
+			// A provider that keeps refusing must not slow the admin down for ever: after three real attempts
+			// the automatic check stops. The "Connect webhook" notice with the reason stays.
+			$tries = (int) get_option( self::WEBHOOK_CHECK_TRIES_OPTION, 0 ) + 1;
+			if ( $tries >= self::WEBHOOK_CHECK_MAX_TRIES ) {
+				update_option( self::WEBHOOK_CHECKED_OPTION, '1', false );
+				delete_option( self::WEBHOOK_CHECK_TRIES_OPTION );
+			} else {
+				update_option( self::WEBHOOK_CHECK_TRIES_OPTION, $tries, false );
+			}
 		}
 		return $result;
 	}

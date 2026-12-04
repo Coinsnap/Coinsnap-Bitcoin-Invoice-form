@@ -47,7 +47,7 @@ if ( ! function_exists( 'coinsnapbif_uninstall_site' ) ) {
 		delete_option( 'coinsnap_core_inv_index_' . md5( $option_key ) );
 		delete_option( 'coinsnap_core_inv_legacy_' . md5( $option_key ) );
 
-		foreach ( array( $option_key, 'coinsnapbif_webhook', 'coinsnapbif_db_version', 'coinsnapbif_upgrade_cursor', 'coinsnapbif_webhook_checked', 'coinsnapbif_log_token' ) as $option ) {
+		foreach ( array( $option_key, 'coinsnapbif_webhook', 'coinsnapbif_db_version', 'coinsnapbif_upgrade_cursor', 'coinsnapbif_webhook_checked', 'coinsnapbif_webhook_check_tries', 'coinsnapbif_log_token' ) as $option ) {
 			delete_option( $option );
 		}
 

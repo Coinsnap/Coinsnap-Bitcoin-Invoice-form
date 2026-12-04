@@ -220,6 +220,24 @@ namespace {
 	$GLOBALS['requests'] = array();
 	$check( null === Plugin::instance()->check_webhook_once() && array() === $GLOBALS['requests'], 'one-time check: once done, never again' );
 
+	// A provider that keeps failing: three real attempts, then the automatic check stops.
+	unset( $GLOBALS['options']['coinsnapbif_webhook_checked'], $GLOBALS['options']['coinsnapbif_webhook_check_tries'], $GLOBALS['options']['coinsnapbif_webhook'] );
+	$GLOBALS['list'] = array( 500, array() );
+	$asked = 0;
+	for ( $i = 0; $i < 3; $i++ ) {
+		$GLOBALS['transients'] = array(); // core's back-off is over
+		$GLOBALS['requests']   = array();
+		Plugin::instance()->check_webhook_once();
+		$asked += array() === $GLOBALS['requests'] ? 0 : 1;
+		if ( 0 === $i ) {
+			Plugin::instance()->check_webhook_once(); // during the back-off: not counted
+		}
+	}
+	$check( 3 === $asked && '1' === ( $GLOBALS['options']['coinsnapbif_webhook_checked'] ?? '' ) && ! isset( $GLOBALS['options']['coinsnapbif_webhook_check_tries'] ), 'one-time check: after three failed attempts it is marked done (a try during the back-off is not counted)' );
+	$GLOBALS['transients'] = array();
+	$GLOBALS['requests']   = array();
+	$check( null === Plugin::instance()->check_webhook_once() && array() === $GLOBALS['requests'], 'one-time check: after that it asks the provider nothing more' );
+
 	echo $fail ? "\n$fail failed\n" : "\nall passed\n";
 	exit( $fail ? 1 : 0 );
 }
