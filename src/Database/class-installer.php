@@ -118,7 +118,9 @@ class Installer {
      * 2. Every unpaid or failed (expired, may still be paid late) row with an invoice ID gets core's amount
      *    record with the amount and currency it was created for, so core accepts its payment; core refuses a
      *    Settled invoice without a record. Rows are handled BATCH at a time, one batch per request.
-     * 3. The version option is set. Running it again after that changes nothing.
+     * 3. The log of 1.1.x (bif-<coinsnapbif_log_token>.log and its rotated copies) becomes core's log file, so the
+     *    Logs page keeps its history; the token option is deleted. The folder keeps 1.1.x's web.config (IIS).
+     * 4. The version option is set. Running it again after that changes nothing.
      */
     public static function upgrade(): void {
         global $wpdb;
@@ -151,7 +153,38 @@ class Installer {
             update_option( self::CURSOR_OPTION, $cursor, false );
             return;
         }
+        self::adopt_old_log();
         delete_option( self::CURSOR_OPTION );
         update_option( self::VERSION_OPTION, self::DB_VERSION, false );
+    }
+
+    /**
+     * Hand the log of 1.1.x over to core's logger (same folder, core's own random file name).
+     */
+    private static function adopt_old_log(): void {
+        $logger = coinsnapbif_logger(); // Creates the folder with .htaccess and index.php.
+        $dir    = dirname( $logger->get_log_file_path() );
+        $token  = get_option( 'coinsnapbif_log_token' );
+        if ( is_string( $token ) && preg_match( '/^[a-f0-9]{32}$/', $token ) ) {
+            $new = $logger->get_log_file_path();
+            foreach ( array( '', '.1', '.2', '.3', '.4', '.5' ) as $ext ) {
+                $old = $dir . '/bif-' . $token . '.log' . $ext;
+                if ( ! is_file( $old ) ) {
+                    continue;
+                }
+                if ( ! file_exists( $new . $ext ) ) {
+                    rename( $old, $new . $ext ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- same folder.
+                } else {
+                    // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents,WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- local log files.
+                    file_put_contents( $new . $ext, file_get_contents( $old ) . file_get_contents( $new . $ext ) );
+                    wp_delete_file( $old );
+                }
+            }
+        }
+        delete_option( 'coinsnapbif_log_token' );
+        if ( is_dir( $dir ) && ! file_exists( $dir . '/web.config' ) ) {
+            // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- protects the log folder on IIS, as 1.1.x did.
+            file_put_contents( $dir . '/web.config', "<?xml version=\"1.0\"?>\n<configuration><system.webServer><authorization><deny users=\"*\" /></authorization></system.webServer></configuration>\n" );
+        }
     }
 }
