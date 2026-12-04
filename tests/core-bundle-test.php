@@ -145,8 +145,8 @@ $old_refs = array();
 $consts   = array();
 $includes = array();
 foreach ( $files as $rel ) {
-	if ( 'tests/core-bundle-test.php' === $rel ) {
-		continue; // This file names every string it looks for.
+	if ( in_array( $rel, array( 'tests/core-bundle-test.php', 'tests/core-stubs.php' ), true ) ) {
+		continue; // This file names every string it looks for; core-stubs.php loads core for the plain tests and simulates an old copy.
 	}
 	$src = (string) file_get_contents( $root . '/' . $rel );
 	if ( false !== strpos( $src, 'vendor/autoload.php' ) ) {

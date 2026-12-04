@@ -1,6 +1,6 @@
 <?php
 /**
- * Factory to resolve payment provider implementations.
+ * The payment provider for a form, from coinsnap-core.
  *
  * @package bitcoin-invoice-form
  */
@@ -9,43 +9,43 @@ declare(strict_types=1);
 
 namespace CoinsnapBIF\Util;
 
-use CoinsnapBIF\Admin\CoinsnapBIF_Admin_Settings as Settings;
-use CoinsnapBIF\Providers\Payment\PaymentProviderInterface;
-use CoinsnapBIF\Providers\Payment\CoinsnapProvider;
-use CoinsnapBIF\Providers\Payment\BTCPayProvider;
+use CoinsnapCore\Interfaces\PaymentProviderInterface;
+use CoinsnapCore\Util\ProviderFactory;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
 /**
- * Factory to resolve payment provider implementations.
+ * Resolves the payment provider of a form: the form's provider_override, else the one chosen in the settings.
  */
 class CoinsnapBIF_Util_Provider_Factory {
+
 	/**
-	 * Resolve payment provider for a given form.
+	 * Provider for a form. Call on plugins_loaded or later, with coinsnapbif_core_ok() true.
 	 *
-	 * Accepts either an integer or a numeric string for the form ID and
-	 * safely casts it to an integer to avoid strict type errors when the
-	 * ID originates from database results.
+	 * @param int $form_id Form ID (0: the provider chosen in the settings).
+	 * @return PaymentProviderInterface Core's Coinsnap or BTCPay provider for this plugin.
+	 */
+	public static function for_form( int $form_id ): PaymentProviderInterface {
+		$override = '';
+		if ( $form_id > 0 ) {
+			$payment  = get_post_meta( $form_id, '_coinsnapbif_payment', true );
+			$override = ( is_array( $payment ) && is_string( $payment['provider_override'] ?? null ) ) ? $payment['provider_override'] : '';
+		}
+		if ( ! in_array( $override, array( 'coinsnap', 'btcpay' ), true ) ) {
+			$override = '';
+		}
+		return ProviderFactory::create( coinsnapbif_core(), $override );
+	}
+
+	/**
+	 * Name used by 1.1.x.
 	 *
 	 * @param int|string $form_id Form ID.
-	 * @return PaymentProviderInterface Provider instance.
+	 * @return PaymentProviderInterface Provider.
 	 */
 	public static function payment_for_form( $form_id = 0 ): PaymentProviderInterface {
-		// Ensure we always work with an integer ID.
-		$form_id = (int) $form_id;
-
-		$settings = Settings::get_settings();
-                
-                if($form_id > 0){
-                    $payment  = get_post_meta( $form_id, '_coinsnapbif_payment', true );
-                    $override = (is_array( $payment ) && ! empty( $payment['provider_override'] )) ? $payment['provider_override'] : '';
-                }
-		
-		$key      = (isset($override) && !empty($override)) ? $override : $settings['payment_provider'];
-		switch ( $key ) {
-			case 'btcpay':
-				return new BTCPayProvider();
-			case 'coinsnap':
-			default:
-				return new CoinsnapProvider();
-		}
+		return self::for_form( (int) $form_id );
 	}
 }

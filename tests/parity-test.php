@@ -12,6 +12,8 @@
  *     number fails ("21000" is not 21000). An integer and a float count as the same type and are compared
  *     by value (18 equals 18.0), because JSON encoders do not keep that difference reliably;
  *   - a key that was not recorded before fails, unless it is in $allowed_new_keys with a reason;
+ *   - a recorded key that is missing fails, unless its recorded value is "" and it is in $accepted_dropped_empty
+ *     with a reason (printed as INFO);
  *   - HTTP method and URL path are the same (host and store ID replaced by placeholders);
  *   - every header NAME recorded for the case is sent (case-insensitive); a missing one fails, an additional
  *     one is printed as INFO. Header values are never recorded, compared or printed;
@@ -37,6 +39,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * top of the body, e.g. 'metadata.someKey'. Starts empty: today every key must match the recording.
  */
 $allowed_new_keys = array();
+
+/*
+ * Keys that may be missing after the migration, ONLY when their recorded value is an empty string:
+ * 'path' => 'one-line reason'. A recorded key with any other value must still be there.
+ * Decided in the move to coinsnap-core (PR "Differences in what is sent"): core (1.1.1 and later) never sends
+ * empty metadata values, also not inside $invoice_data['metadata']; 1.1.3 sent these as "".
+ */
+$accepted_dropped_empty = array(
+	'metadata.company'        => 'coinsnap-core leaves out empty metadata values; "" told the provider nothing',
+	'metadata.description'    => 'coinsnap-core leaves out empty metadata values; "" told the provider nothing',
+	'metadata.email'          => 'coinsnap-core leaves out empty metadata values (email field off or empty)',
+	'metadata.name'           => 'coinsnap-core leaves out empty metadata values',
+	'metadata.invoice_number' => 'coinsnap-core leaves out empty metadata values',
+	'buyerEmail'              => 'coinsnap-core sends the top-level buyerEmail only when there is one',
+);
 
 $GLOBALS['p_fail']     = 0;
 $GLOBALS['p_pass']     = 0;
@@ -196,7 +213,7 @@ function p_json( $v ): string {
 }
 
 /** Differences between the recorded and the new value, one line each. */
-function p_diff( $before, $after, string $path, array $allowed, array &$out ): void {
+function p_diff( $before, $after, string $path, array $allowed, array &$out, array $dropped = array() ): void {
 	$tb = p_type( $before );
 	$ta = p_type( $after );
 	if ( 'list' === $tb && array() === $before && 'object' === $ta ) {
@@ -208,10 +225,15 @@ function p_diff( $before, $after, string $path, array $allowed, array &$out ): v
 	}
 	if ( 'object' === $tb ) {
 		foreach ( $before as $k => $v ) {
+			$p = ( '' === $path ? '' : "$path." ) . $k;
 			if ( ! array_key_exists( $k, $after ) ) {
-				$out[] = ( '' === $path ? '' : "$path." ) . "$k: missing (before " . p_json( $v ) . ')';
+				if ( '' === $v && isset( $dropped[ $p ] ) ) {
+					echo "INFO empty key $p no longer sent (accepted): {$dropped[ $p ]}\n";
+				} else {
+					$out[] = "$p: missing (before " . p_json( $v ) . ')';
+				}
 			} else {
-				p_diff( $v, $after[ $k ], ( '' === $path ? '' : "$path." ) . $k, $allowed, $out );
+				p_diff( $v, $after[ $k ], $p, $allowed, $out, $dropped );
 			}
 		}
 		foreach ( $after as $k => $v ) {
@@ -232,7 +254,7 @@ function p_diff( $before, $after, string $path, array $allowed, array &$out ): v
 		}
 		foreach ( $before as $i => $v ) {
 			if ( array_key_exists( $i, $after ) ) {
-				p_diff( $v, $after[ $i ], "$path.$i", $allowed, $out );
+				p_diff( $v, $after[ $i ], "$path.$i", $allowed, $out, $dropped );
 			}
 		}
 		return;
@@ -325,7 +347,7 @@ foreach ( $fixture['cases'] as $case ) {
 	}
 	p_ok( "$id: fields recorded as one order ID (and one form ID) carry one value", array() === $split, implode( '; ', $split ) );
 	$diffs = array();
-	p_diff( $rec['body'], p_normalise( $body, $ctx ), '', $allowed_new_keys, $diffs );
+	p_diff( $rec['body'], p_normalise( $body, $ctx ), '', $allowed_new_keys, $diffs, $accepted_dropped_empty );
 	p_ok( "$id: body has every recorded key with the same value and type, and no unlisted new key", array() === $diffs, count( $diffs ) . ' difference(s)' );
 	foreach ( $diffs as $d ) {
 		echo "     $d\n";
