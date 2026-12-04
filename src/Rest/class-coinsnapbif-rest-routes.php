@@ -11,7 +11,6 @@ namespace CoinsnapBIF\Rest;
 
 use CoinsnapBIF\CoinsnapBIF_Constants;
 use CoinsnapBIF\Services\CoinsnapBIF_Services_Payment_Service;
-use CoinsnapBIF\Services\CoinsnapBIF_Security;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -70,7 +69,7 @@ class CoinsnapBIF_Rest_Routes {
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( __CLASS__, 'handle_coinsnap_webhook' ),
-				'permission_callback' => array( CoinsnapBIF_Security::class, 'check_coinsnap_webhook' ),
+				'permission_callback' => array( __CLASS__, 'check_coinsnap_webhook' ),
 			)
 		);
 
@@ -81,9 +80,29 @@ class CoinsnapBIF_Rest_Routes {
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( __CLASS__, 'handle_btcpay_webhook' ),
-				'permission_callback' => array( CoinsnapBIF_Security::class, 'check_btcpay_webhook' ),
+				'permission_callback' => array( __CLASS__, 'check_btcpay_webhook' ),
 			)
 		);
+	}
+
+	/**
+	 * Permission callback of the Coinsnap webhook route: public on purpose, but nothing runs unless the
+	 * X-Coinsnap-Signature (timestamped, 5 minutes) is valid for the secret saved for this store. Core checks
+	 * and logs it. With a core copy that cannot take payments, every webhook is refused.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 */
+	public static function check_coinsnap_webhook( \WP_REST_Request $request ): bool {
+		return coinsnapbif_core_ok() && \CoinsnapCore\Rest\WebhookHelper::check_request( coinsnapbif_core(), 'coinsnap', $request );
+	}
+
+	/**
+	 * Permission callback of the BTCPay webhook route (BTCPay-Sig), as for Coinsnap.
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 */
+	public static function check_btcpay_webhook( \WP_REST_Request $request ): bool {
+		return coinsnapbif_core_ok() && \CoinsnapCore\Rest\WebhookHelper::check_request( coinsnapbif_core(), 'btcpay', $request );
 	}
 
 	/**

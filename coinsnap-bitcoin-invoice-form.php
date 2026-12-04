@@ -23,6 +23,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// coinsnap-core, installed with Composer (coinsnap/coinsnap-core) and committed in vendor/. Only the core's own
+// bootstrap is included, never Composer's autoloader: when several plugins bundle the core, the bootstrap runs the
+// newest copy. Core classes and coinsnap_core_*() are used on plugins_loaded or later only, so that every plugin
+// has registered its copy before the choice is made.
+require_once __DIR__ . '/vendor/coinsnap/coinsnap-core/coinsnap-core.php';
+
 if(!defined('COINSNAPBIF_REFERRAL_CODE' ) ) { define( 'COINSNAPBIF_REFERRAL_CODE', 'D85536' );}
 if(!defined('COINSNAPBIF_VERSION' ) ) { define( 'COINSNAPBIF_VERSION', '1.1.3' );}
 if(!defined('COINSNAPBIF_PHP_VERSION' ) ) { define( 'COINSNAPBIF_PHP_VERSION', '7.4' );}
@@ -32,6 +38,9 @@ if(!defined('COINSNAP_SERVER_URL')){define( 'COINSNAP_SERVER_URL', 'https://app.
 if(!defined('COINSNAPBIF_PLUGIN_FILE')) { define( 'COINSNAPBIF_PLUGIN_FILE', __FILE__ ); }
 if(!defined('COINSNAPBIF_PLUGIN_DIR' )) { define( 'COINSNAPBIF_PLUGIN_DIR', plugin_dir_path( __FILE__ ) ); }
 if(!defined('COINSNAPBIF_PLUGIN_URL' )) { define( 'COINSNAPBIF_PLUGIN_URL', plugin_dir_url( __FILE__ ) ); }
+
+// coinsnapbif_core(), coinsnapbif_core_ok(), coinsnapbif_logger(): plugins_loaded or later only.
+require_once COINSNAPBIF_PLUGIN_DIR . 'src/core-functions.php';
 /**
  * Register a PSR-4 autoloader for this plugin namespace with WordPress class name mapping.
  */
@@ -50,11 +59,6 @@ spl_autoload_register(
 			'CoinsnapBIF_Plugin'                                  => 'class-coinsnapbif-plugin',
 			'CoinsnapBIF_Constants'                               => 'class-coinsnapbif-constants',
 
-			// Admin classes.
-			'Admin\\CoinsnapBIF_Admin_Logs_Page'                  => 'Admin/class-coinsnapbif-admin-logs-page',
-			'Admin\\CoinsnapBIF_Admin_Settings'                   => 'Admin/class-coinsnapbif-admin-settings',
-			'Admin\\CoinsnapBIF_Admin_Transactions_Page'          => 'Admin/class-coinsnapbif-admin-transactions-page',
-
 			// CPT classes.
 			'CPT\\CoinsnapBIF_CPT_Invoice_Form_Post_Type'         => 'CPT/class-coinsnapbif-cpt-invoice-form-post-type',
 
@@ -66,21 +70,13 @@ spl_autoload_register(
 
 			// Services classes.
 			'Services\\CoinsnapBIF_Services_Payment_Service'      => 'Services/class-coinsnapbif-services-payment-service',
-			'Services\\CoinsnapBIF_Security'                      => 'Services/class-coinsnapbif-security',
 			'Services\\CoinsnapBIF_Invoice_Metadata'              => 'Services/class-coinsnapbif-invoice-metadata',
 
 			// Shortcode classes.
 			'Shortcode\\CoinsnapBIF_Shortcode_Invoice_Form_Shortcode' => 'Shortcode/class-coinsnapbif-shortcode-invoice-form-shortcode',
 
 			// Util classes.
-			'Util\\CoinsnapBIF_Logger'                            => 'Util/class-coinsnapbif-logger',
-			'Util\\CoinsnapBIF_Log_Levels'                        => 'Util/class-coinsnapbif-log-levels',
 			'Util\\CoinsnapBIF_Util_Provider_Factory'             => 'Util/class-coinsnapbif-util-provider-factory',
-
-			// Payment Provider classes.
-			'Providers\\Payment\\BTCPayProvider'          => 'Providers/Payment/class-btcpayprovider',
-			'Providers\\Payment\\CoinsnapProvider'        => 'Providers/Payment/class-coinsnapprovider',
-			'Providers\\Payment\\PaymentProviderInterface' => 'Providers/Payment/class-paymentproviderinterface',
 		);
 
 		// Check if this is a WordPress-style class name.
@@ -98,7 +94,9 @@ spl_autoload_register(
 );
 
 /**
- * Activation: create or update required database tables.
+ * Activation: create or update the plugin's own table. It does not use coinsnap-core: activation runs after the
+ * other plugins have loaded, possibly on an older core copy. The rest of the upgrade (amount records for open
+ * invoices) runs on the next request, on plugins_loaded (Installer::maybe_upgrade()).
  */
 register_activation_hook(
 	__FILE__,
@@ -119,6 +117,7 @@ add_action(
 		if ( ! class_exists( 'CoinsnapBIF\\CoinsnapBIF_Plugin' ) ) {
 			require_once COINSNAPBIF_PLUGIN_DIR . 'src/class-coinsnapbif-plugin.php';
 		}
+		\CoinsnapBIF\Database\Installer::maybe_upgrade();
 		\CoinsnapBIF\CoinsnapBIF_Plugin::instance()->boot();
 	}
 );
