@@ -98,11 +98,18 @@ class Installer {
     }
 
     /**
+     * Whether the data is at DB_VERSION (every open invoice of 1.1.x has core's amount record).
+     */
+    public static function upgrade_done(): bool {
+        return version_compare( (string) get_option( self::VERSION_OPTION, '1' ), self::DB_VERSION, '>=' );
+    }
+
+    /**
      * Run the upgrade on plugins_loaded when the data is older than DB_VERSION and the running core can take
      * payments (it writes core's amount records). Until then no invoice is created and webhooks are refused.
      */
     public static function maybe_upgrade(): void {
-        if ( version_compare( (string) get_option( self::VERSION_OPTION, '1' ), self::DB_VERSION, '>=' ) ) {
+        if ( self::upgrade_done() ) {
             return;
         }
         if ( ! function_exists( 'coinsnapbif_core_ok' ) || ! coinsnapbif_core_ok() ) {
@@ -155,7 +162,7 @@ class Installer {
         }
         self::adopt_old_log();
         delete_option( self::CURSOR_OPTION );
-        update_option( self::VERSION_OPTION, self::DB_VERSION, false );
+        update_option( self::VERSION_OPTION, self::DB_VERSION, true ); // Autoloaded: read on every request.
     }
 
     /**

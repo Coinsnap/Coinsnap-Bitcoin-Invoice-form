@@ -29,9 +29,10 @@ namespace {
 	function wp_remote_request( $url, $args ) {
 		$body                  = isset( $args['body'] ) ? json_decode( $args['body'], true ) : null;
 		$GLOBALS['requests'][] = array( 'url' => $url, 'method' => $args['method'], 'body' => $body );
+		$list = ( false !== strpos( $url, 'btcpay.test' ) && isset( $GLOBALS['list_btc'] ) ) ? $GLOBALS['list_btc'] : $GLOBALS['list'];
 		if ( 'GET' === $args['method'] ) {
-			if ( 0 === $GLOBALS['list'][0] ) { return new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ); } // network error
-			return array( 'response' => array( 'code' => $GLOBALS['list'][0] ), 'body' => is_string( $GLOBALS['list'][1] ) ? $GLOBALS['list'][1] : json_encode( $GLOBALS['list'][1] ) );
+			if ( 0 === $list[0] ) { return new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ); } // network error
+			return array( 'response' => array( 'code' => $list[0] ), 'body' => is_string( $list[1] ) ? $list[1] : json_encode( $list[1] ) );
 		}
 		if ( 'POST' === $args['method'] && null !== $GLOBALS['post'] ) {
 			return array( 'response' => array( 'code' => $GLOBALS['post'][0] ), 'body' => is_string( $GLOBALS['post'][1] ) ? $GLOBALS['post'][1] : json_encode( $GLOBALS['post'][1] ) );
@@ -180,6 +181,44 @@ namespace {
 	$reset( $empty );
 	Plugin::instance()->credentialsChanged( $GLOBALS['settings0'], array_merge( $GLOBALS['settings0'], array( 'log_level' => 'debug' ) ) );
 	$check( array() === $GLOBALS['requests'], 'trigger: a save that changes no connection setting makes no request' );
+
+	// 7. Fix round: a refused chosen provider does not stop the second configured one; both results are kept.
+	$reset( array( 403, array( 'message' => 'Forbidden' ) ) );
+	$GLOBALS['list_btc'] = array( 200, array() );
+	$res = Plugin::connect_webhooks( array( 'coinsnap', 'btcpay' ) );
+	$w   = $writes();
+	$check( false === $res['coinsnap']['ok'] && true === $res['btcpay']['ok'] && 1 === count( $w ) && 'https://btcpay.test/api/v1/stores/store2/webhooks' === $w[0]['url'] && '' !== $secret( 'btcpay' ),
+		'two providers: Coinsnap refuses (403), BTCPay is still connected, one result per provider' );
+	$check( is_array( $GLOBALS['transients'][ Registrar::backoff_key( coinsnapbif_core() ) ] ?? null ) && 403 === ( $GLOBALS['transients'][ Registrar::backoff_key( coinsnapbif_core() ) ]['status'] ?? 0 ),
+		'two providers: Coinsnap keeps its own 5-minute back-off afterwards' );
+	unset( $GLOBALS['list_btc'] );
+
+	// 8. Fix round: the one-time webhook check after the update (admin_init).
+	$GLOBALS['pagenow'] = 'index.php';
+	$reset( array( 400, array( 'message' => 'No webhooks found.' ) ) );
+	unset( $GLOBALS['options']['coinsnapbif_webhook_checked'] );
+	$GLOBALS['stub_admin'] = false;
+	$check( null === Plugin::instance()->check_webhook_once() && array() === $GLOBALS['requests'], 'one-time check: not for a user without manage_options (no request)' );
+	$GLOBALS['stub_admin'] = true;
+	$GLOBALS['stub_ajax']  = true;
+	$check( null === Plugin::instance()->check_webhook_once() && array() === $GLOBALS['requests'], 'one-time check: not on AJAX requests' );
+	$GLOBALS['stub_ajax'] = false;
+	$GLOBALS['pagenow']   = 'admin-post.php';
+	$check( null === Plugin::instance()->check_webhook_once() && array() === $GLOBALS['requests'], 'one-time check: not on admin-post requests' );
+	$GLOBALS['pagenow'] = 'index.php';
+	$GLOBALS['list']    = array( 500, array() );
+	$r = Plugin::instance()->check_webhook_once();
+	$check( is_array( $r ) && false === $r['ok'] && array() === $writes() && ! isset( $GLOBALS['options']['coinsnapbif_webhook_checked'] ), 'one-time check: the API fails -> nothing written, not marked done (tried again after core\'s back-off)' );
+	$GLOBALS['requests'] = array();
+	$check( false === Plugin::instance()->check_webhook_once()['ok'] && array() === $GLOBALS['requests'], 'one-time check: during the back-off it asks nothing' );
+	$GLOBALS['transients'] = array();
+	$GLOBALS['list'] = array( 200, array( array( 'id' => '55', 'enabled' => 1, 'url' => $url ) ) );
+	$GLOBALS['options']['coinsnapbif_webhook'] = array( 'coinsnap' => array( 'id' => '55', 'secret' => 'kept-secret', 'url' => $url, 'store_id' => 'store1' ) );
+	$GLOBALS['requests'] = array();
+	$r = Plugin::instance()->check_webhook_once();
+	$check( true === $r['ok'] && array() === $writes() && 'kept-secret' === $secret( 'coinsnap' ) && '1' === ( $GLOBALS['options']['coinsnapbif_webhook_checked'] ?? '' ), 'one-time check: our webhook is listed and named by the record -> one GET, no write, marked done' );
+	$GLOBALS['requests'] = array();
+	$check( null === Plugin::instance()->check_webhook_once() && array() === $GLOBALS['requests'], 'one-time check: once done, never again' );
 
 	echo $fail ? "\n$fail failed\n" : "\nall passed\n";
 	exit( $fail ? 1 : 0 );

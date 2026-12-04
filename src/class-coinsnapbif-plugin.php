@@ -40,6 +40,9 @@ class CoinsnapBIF_Plugin {
 	/** Set once the webhook was checked with core's Registrar on an administrator's first admin page after the update. */
 	public const WEBHOOK_CHECKED_OPTION = 'coinsnapbif_webhook_checked';
 
+	/** Per-user transient with the last "Connect webhook" / settings-save result per provider. */
+	public const RESULTS_TRANSIENT = 'coinsnapbif_webhook_results_';
+
 	/** The plugin's admin pages, opened by core's screens. */
 	public const PAGES = array( 'coinsnapbif-transactions', 'coinsnapbif-settings', 'coinsnapbif-logs' );
 
@@ -106,25 +109,32 @@ class CoinsnapBIF_Plugin {
 			return;
 		}
 		SettingsPage::register_for( coinsnapbif_core() );
-		$this->maybe_check_webhook_once();
+		$this->check_webhook_once();
 	}
 
 	/**
 	 * Once after the update to coinsnap-core, on an administrator's admin page (not AJAX, not admin-post):
 	 * core's Registrar lists the provider's webhooks and keeps ours when the saved record names it (no write;
 	 * a record from before 1.1.1 is tied to its store), or connects it when the provider has none of ours.
-	 * Never on a visitor's request, and only once (guide 6.15: no registration on every page view).
+	 * Never on a visitor's request; only for a user with manage_options; never forced, so it writes at the provider
+	 * only what Registrar::ensure() itself decides. Done for good once ensure() succeeded; after a failure core's
+	 * back-off allows the next try at most every 5 minutes (guide 6.15: no registration on every page view).
+	 *
+	 * @return array|null Registrar::ensure() result, or null when nothing was checked.
 	 */
-	private function maybe_check_webhook_once(): void {
+	public function check_webhook_once(): ?array {
 		global $pagenow;
 		if ( wp_doing_ajax() || 'admin-post.php' === $pagenow || ! current_user_can( 'manage_options' ) ) {
-			return;
+			return null;
 		}
 		if ( get_option( self::WEBHOOK_CHECKED_OPTION ) || ! SettingsPage::is_configured( coinsnapbif_core() ) ) {
-			return;
+			return null;
 		}
-		update_option( self::WEBHOOK_CHECKED_OPTION, '1', false );
-		Registrar::ensure( coinsnapbif_core() );
+		$result = Registrar::ensure( coinsnapbif_core() );
+		if ( ! empty( $result['ok'] ) ) {
+			update_option( self::WEBHOOK_CHECKED_OPTION, '1', false );
+		}
+		return $result;
 	}
 
 	/**
@@ -203,7 +213,17 @@ class CoinsnapBIF_Plugin {
 			echo ( 'ok' === $webhook_result )
 				? esc_html__( 'Bitcoin Invoice Form: webhook connected.', 'coinsnap-bitcoin-invoice-form' )
 				: esc_html__( 'Bitcoin Invoice Form: unable to connect the webhook. Check the connection settings.', 'coinsnap-bitcoin-invoice-form' );
-			echo '</p></div>';
+			echo '</p>';
+			// One line per provider (forms may override the provider, so both can be connected).
+			$results = get_transient( self::RESULTS_TRANSIENT . get_current_user_id() );
+			delete_transient( self::RESULTS_TRANSIENT . get_current_user_id() );
+			foreach ( is_array( $results ) ? $results : array() as $provider => $result ) {
+				echo '<p>' . esc_html(
+					( 'btcpay' === $provider ? 'BTCPay Server' : 'Coinsnap' ) . ': '
+					. ( ! empty( $result['ok'] ) ? __( 'webhook connected', 'coinsnap-bitcoin-invoice-form' ) : __( 'not connected', 'coinsnap-bitcoin-invoice-form' ) . ( '' !== (string) ( $result['reason'] ?? '' ) ? ' (' . (string) $result['reason'] . ')' : '' ) )
+				) . '</p>';
+			}
+			echo '</div>';
 		}
 	}
 
@@ -216,9 +236,11 @@ class CoinsnapBIF_Plugin {
 		$ok = coinsnapbif_core_ok();
 		if ( $ok ) {
 			// The chosen provider, then the other one if it is configured too (forms may override the provider).
-			foreach ( self::configured_providers() as $provider ) {
-				$ok = ! empty( self::connect_webhook( $provider )['ok'] ) && $ok;
+			$results = self::connect_webhooks( self::configured_providers() );
+			foreach ( $results as $result ) {
+				$ok = ! empty( $result['ok'] ) && $ok;
 			}
+			set_transient( self::RESULTS_TRANSIENT . get_current_user_id(), $results, 5 * MINUTE_IN_SECONDS );
 		}
 		wp_safe_redirect( add_query_arg( 'coinsnapbif_webhook', $ok ? 'ok' : 'failed', admin_url( 'admin.php?page=coinsnapbif-settings' ) ) );
 		exit;
@@ -277,6 +299,7 @@ class CoinsnapBIF_Plugin {
 		$old      = (array) $old;
 		$new      = (array) $new;
 		$switched = (string) ( $old['payment_provider'] ?? '' ) !== (string) ( $new['payment_provider'] ?? '' );
+		$connect  = array();
 		foreach ( $keys as $provider => $fields ) {
 			$changed = $switched && $provider === self::chosen_provider();
 			foreach ( $fields as $k ) {
@@ -285,10 +308,39 @@ class CoinsnapBIF_Plugin {
 					break;
 				}
 			}
-			if ( $changed && in_array( $provider, self::configured_providers(), true ) ) {
-				self::connect_webhook( $provider );
+			if ( $changed ) {
+				$connect[] = $provider;
 			}
 		}
+		$connect = array_values( array_intersect( self::configured_providers(), $connect ) ); // the chosen provider first
+		if ( $connect ) {
+			set_transient( self::RESULTS_TRANSIENT . get_current_user_id(), self::connect_webhooks( $connect ), 5 * MINUTE_IN_SECONDS );
+		}
+	}
+
+	/**
+	 * Connect several providers' webhooks, each with core's Registrar (not forced). Core keeps one 5-minute back-off
+	 * per plugin; a refusal of the first provider must not stop the second, so the back-off is lifted for the second
+	 * call and the first provider's back-off is put back afterwards.
+	 *
+	 * @param string[] $providers Providers, the chosen one first.
+	 * @return array provider => Registrar::ensure() result.
+	 */
+	public static function connect_webhooks( array $providers ): array {
+		$key     = Registrar::backoff_key( coinsnapbif_core() );
+		$results = array();
+		$kept    = false;
+		foreach ( array_values( $providers ) as $i => $provider ) {
+			if ( $i > 0 && false === $kept ) {
+				$kept = get_transient( $key );
+				delete_transient( $key );
+			}
+			$results[ $provider ] = self::connect_webhook( $provider );
+		}
+		if ( false !== $kept ) {
+			set_transient( $key, $kept, Registrar::BACKOFF_SECONDS );
+		}
+		return $results;
 	}
 
 	/** 'coinsnap' or 'btcpay', as chosen in the settings. */

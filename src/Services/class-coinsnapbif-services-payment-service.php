@@ -301,7 +301,8 @@ class CoinsnapBIF_Services_Payment_Service {
 					'customer_name'      => $invoice_data['name'],
 					'customer_email'     => $invoice_data['email'],
 					'customer_company'   => $invoice_data['company'],
-					'amount'             => $amount,
+					// As a string with 8 decimals: wpdb's %f keeps only 6, which cut BTC amounts (0.12345678 -> 0.123457).
+					'amount'             => number_format( (float) $amount, 8, '.', '' ),
 					'currency'           => $currency,
 					'description'        => $invoice_data['description'],
 					'payment_provider'   => $provider_name,
@@ -314,7 +315,7 @@ class CoinsnapBIF_Services_Payment_Service {
 					'updated_at'         => current_time( 'mysql' ),
 				),
 				array(
-					'%d', '%s', '%s', '%s', '%s', '%s', '%f', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s'
+					'%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s'
 				)
 			);
 
@@ -392,6 +393,13 @@ class CoinsnapBIF_Services_Payment_Service {
 		}
 		$claims_paid = in_array( $data['type'] ?? '', array( 'Settled', 'InvoiceSettled' ), true );
 		$core        = coinsnapbif_core();
+
+		// The update to coinsnap-core is still writing amount records for open invoices (500 rows per request):
+		// without its record core would refuse a real payment. A 503 makes the provider send the webhook again later.
+		if ( ! Installer::upgrade_done() ) {
+			WebhookHelper::log( $core, 'info', 'retry: update in progress', $invoice_id );
+			return 503;
+		}
 
 		try {
 			$status = self::ask_api( $provider, $invoice_id );
@@ -552,7 +560,7 @@ class CoinsnapBIF_Services_Payment_Service {
 		// At most one API call per invoice every 10 seconds, however often the page polls;
 		// in between the answer is the stored status.
 		$throttle = 'coinsnapbif_poll_' . md5( $invoice_id );
-		if ( 'unpaid' === $status && false === get_transient( $throttle ) && coinsnapbif_core_ok() ) {
+		if ( 'unpaid' === $status && false === get_transient( $throttle ) && coinsnapbif_core_ok() && Installer::upgrade_done() ) {
 			set_transient( $throttle, 1, 10 );
 			$provider = 'btcpay' === $transaction->payment_provider ? 'btcpay' : 'coinsnap';
 			try {
@@ -702,7 +710,8 @@ Description: {description}', 'coinsnap-bitcoin-invoice-form' ),
 			'{invoice_number}'  => $transaction->invoice_number,
 			'{customer_name}'   => $transaction->customer_name,
 			'{customer_email}'  => $transaction->customer_email,
-			'{amount}'          => $transaction->amount,
+			// BTC rows hold up to 8 decimals; MySQL may print small values as 4.0e-7.
+			'{amount}'          => 'BTC' === (string) $transaction->currency ? number_format( (float) $transaction->amount, 8, '.', '' ) : $transaction->amount,
 			'{currency}'        => $transaction->currency,
 			'{payment_status}'  => ucfirst( $transaction->payment_status ),
 			'{transaction_id}'  => $transaction->transaction_id,

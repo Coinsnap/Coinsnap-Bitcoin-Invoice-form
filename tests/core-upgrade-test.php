@@ -72,7 +72,7 @@ register_shutdown_function( function () use ( $ids, $saved_version ) {
 	foreach ( array( 'u-inv1', 'u-inv2', '', 'u-inv4', 'u-inv5', 'u-inv6' ) as $inv ) {
 		delete_option( 'coinsnap_core_inv_' . md5( 'bif_settings|' . $inv ) );
 	}
-	update_option( Installer::VERSION_OPTION, false === $saved_version ? Installer::DB_VERSION : $saved_version, false );
+	update_option( Installer::VERSION_OPTION, false === $saved_version ? Installer::DB_VERSION : $saved_version, true );
 } );
 // The log of 1.1.3: bif-<token>.log plus one rotated copy.
 $log_dir   = wp_upload_dir()['basedir'] . '/bif-logs';

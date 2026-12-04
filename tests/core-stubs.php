@@ -79,6 +79,8 @@ $stubs = array(
 	'wp_remote_retrieve_body' => function ( $r ) { return is_array( $r ) ? $r['body'] : ''; },
 	'_doing_it_wrong'       => function () {},
 	'wp_parse_args'         => function ( $args, $defaults = array() ) { return array_merge( $defaults, is_array( $args ) ? $args : array() ); },
+	'wp_doing_ajax'         => function () { return ! empty( $GLOBALS['stub_ajax'] ); },
+	'get_current_user_id'   => function () { return empty( $GLOBALS['stub_admin'] ) ? 0 : 1; },
 	'current_user_can'      => function ( $cap ) { return ! empty( $GLOBALS['stub_admin'] ); },
 );
 foreach ( $stubs as $name => $fn ) {

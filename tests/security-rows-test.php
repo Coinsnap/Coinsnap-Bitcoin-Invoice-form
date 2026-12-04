@@ -85,7 +85,9 @@ add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 			}
 			$id = 'rwcs' . wp_generate_password( 10, false, false );
 			$GLOBALS['r_inv'][ $id ] = array(
-				'id' => $id, 'status' => 'New', 'amount' => (int) round( (float) $body['amount'] * 1000 ), 'invoiceAmount' => $body['amount'],
+				// As Coinsnap documents it: amount = SATS, invoiceAmount / fiatAmount = the amount in the invoice currency
+				// (so both are the sats for a SATS invoice). Test rate: 1 unit of any fiat currency = 1000 sats.
+				'id' => $id, 'status' => 'New', 'amount' => 'SATS' === $body['currency'] ? (int) $body['amount'] : (int) round( (float) $body['amount'] * 1000 ), 'invoiceAmount' => $body['amount'],
 				'fiatAmount' => $body['amount'], 'currency' => $body['currency'], 'metadata' => $body['metadata'] ?? array(),
 				'checkoutLink' => 'https://app.coinsnap.io/i/' . $id,
 			);

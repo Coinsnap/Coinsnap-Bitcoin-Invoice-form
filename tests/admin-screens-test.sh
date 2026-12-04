@@ -6,6 +6,7 @@
 # The site must run with WP_DEBUG and WP_DEBUG_LOG on (PHP notices go to wp-content/debug.log); DEBUG_CAT is
 # a command that prints that file (e.g. "docker exec <container> cat /var/www/html/wp-content/debug.log"). Core's
 # transactions filter reads the real request (filter_input), so this is an HTTP test, not wp eval-file.
+# Needs the shared fake Coinsnap API (store STORE1, key TESTKEY_abcd1234) for the "Re-register Webhook" checks.
 # Written for bash 3.2 (macOS).
 
 BASE=${BASE:?set BASE}
@@ -55,6 +56,21 @@ for page in coinsnapbif-transactions coinsnapbif-settings coinsnapbif-logs; do
 	c=$(curl -s -b "$SUB" -o "$TMP/sub.html" -w '%{http_code}' "$BASE/wp-admin/admin.php?page=$page")
 	t "$page: a subscriber gets no page (HTTP 403, no rows, no store ID)" "$(yes_if sh -c "test $c = 403 && ! grep -q -e coinsnapbif_1_screens -e STORE1 '$TMP/sub.html'")" "HTTP $c"
 done
+
+# Core's "Re-register Webhook" button (AJAX coinsnapbif_reregister_webhook): administrators with the token only.
+jget() { php -r '$j = json_decode(stream_get_contents(STDIN), true); $v = '"$1"'; echo is_scalar($v) || $v === null ? (string) $v : json_encode($v);'; }
+ANONCE=$(tr -d '\n' < "$TMP/coinsnapbif-settings.html" | grep -o 'CoinsnapCoreAdmin = {[^}]*' | grep -o '"nonce":"[0-9a-f]*"' | cut -d'"' -f4)
+$WP option delete fake_webhooks coinsnapbif_webhook >/dev/null 2>&1
+WH0=$($WP option get coinsnapbif_webhook --format=json 2>/dev/null)
+c1=$(curl -s -b "$SUB" -o "$TMP/rr-sub.txt" -w '%{http_code}' "$BASE/wp-admin/admin-ajax.php" -d action=coinsnapbif_reregister_webhook --data-urlencode "apiNonce=$ANONCE")
+c2=$(curl -s -b "$ADMIN" -o "$TMP/rr-bad.txt" -w '%{http_code}' "$BASE/wp-admin/admin-ajax.php" -d action=coinsnapbif_reregister_webhook -d apiNonce=0123456789)
+t 'Re-register Webhook: refused for a subscriber and for the administrator without the token; nothing registered' "$(yes_if test "$c1" = 403 -a "$c2" = 403 -a "$($WP option get coinsnapbif_webhook --format=json 2>/dev/null)" = "$WH0")" "HTTP $c1 / $c2"
+curl -s -b "$ADMIN" -o "$TMP/rr-ok.json" "$BASE/wp-admin/admin-ajax.php" -d action=coinsnapbif_reregister_webhook --data-urlencode "apiNonce=$ANONCE"
+RID=$(jget '$j["data"]["id"] ?? ""' < "$TMP/rr-ok.json")
+SEC1=$($WP option get coinsnapbif_webhook --format=json | jget '$j["coinsnap"]["secret"] ?? ""')
+t 'Re-register Webhook as administrator: success with the webhook id; one webhook at the provider; secret saved' "$(yes_if test -n "$RID" -a "$RID" = "$($WP option get coinsnapbif_webhook --format=json | jget '$j["coinsnap"]["id"] ?? ""')" -a "$($WP option get fake_webhooks --format=json | jget 'count($j)')" = 1 -a -n "$SEC1")" "$(head -c 200 "$TMP/rr-ok.json")"
+curl -s -b "$ADMIN" -o /dev/null "$BASE/wp-admin/admin-ajax.php" -d action=coinsnapbif_reregister_webhook --data-urlencode "apiNonce=$ANONCE"
+t 'Re-register Webhook again: forced, a new secret, still exactly one webhook (the old one deleted first)' "$(yes_if test "$($WP option get coinsnapbif_webhook --format=json | jget '$j["coinsnap"]["secret"] ?? ""')" != "$SEC1" -a "$($WP option get fake_webhooks --format=json | jget 'count($j)')" = 1)"
 
 $WP db query "DELETE FROM wp_coinsnapbif_invoices WHERE payment_invoice_id IN ('scr-inv-1','scr-inv-2')"
 $WP post delete "$F1" "$F2" --force >/dev/null

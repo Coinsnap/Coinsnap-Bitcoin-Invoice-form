@@ -72,7 +72,7 @@ wp_delete_post( $form, true );
 \CoinsnapBIF\Database\Installer::activate();
 foreach ( $keep as $o => $v ) {
 	if ( false !== $v ) {
-		update_option( $o, $v, 'bif_settings' === $o ? null : false );
+		update_option( $o, $v, 'bif_settings' === $o ? null : ( 'coinsnapbif_db_version' === $o ) ); // the version is autoloaded
 	}
 }
 coinsnapbif_logger();
