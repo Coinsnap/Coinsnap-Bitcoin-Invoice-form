@@ -17,7 +17,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use CoinsnapBIF\Services\CoinsnapBIF_Services_Payment_Service as Service;
-use CoinsnapBIF\Services\CoinsnapBIF_Security as Security;
 use CoinsnapBIF\Database\Installer;
 
 $GLOBALS['t_fail']     = 0;
@@ -25,6 +24,7 @@ $GLOBALS['t_invoices'] = array();
 $GLOBALS['t_gets']     = 0;
 $GLOBALS['t_mails']    = array();
 $GLOBALS['t_created']  = array( 'posts' => array(), 'invoices' => array() );
+$GLOBALS['t_api_down'] = false;
 function t_ok( $name, $cond ) {
 	echo ( $cond ? 'PASS ' : 'FAIL ' ) . $name . "\n";
 	$GLOBALS['t_fail'] += $cond ? 0 : 1;
@@ -37,7 +37,7 @@ add_filter( 'pre_option_bif_settings', function () {
 	return array( 'payment_provider' => 'coinsnap', 'coinsnap_store_id' => 'STORE1', 'coinsnap_api_key' => 'test-key', 'coinsnap_api_base' => '', 'log_level' => 'error' );
 } );
 add_filter( 'pre_option_coinsnapbif_webhook', function () {
-	return array( 'coinsnap' => array( 'id' => 'wh', 'secret' => 'test-secret', 'url' => Security::webhook_url( 'coinsnap' ), 'store_id' => 'STORE1' ) );
+	return array( 'coinsnap' => array( 'id' => 'wh', 'secret' => 'test-secret', 'url' => get_rest_url( null, 'coinsnapbif/v1/webhook/coinsnap' ), 'store_id' => 'STORE1' ) );
 } );
 add_filter( 'pre_wp_mail', function ( $pre, $atts ) {
 	$GLOBALS['t_mails'][] = is_array( $atts['to'] ) ? implode( ',', $atts['to'] ) : (string) $atts['to'];
@@ -58,6 +58,9 @@ add_filter( 'pre_http_request', function ( $pre, $args, $url ) {
 	}
 	if ( 'GET' === $method && preg_match( '#^https://app\.coinsnap\.io/api/v1/stores/STORE1/invoices/([A-Za-z0-9]+)$#', $url, $m ) ) {
 		$GLOBALS['t_gets']++;
+		if ( $GLOBALS['t_api_down'] ) {
+			return t_resp( 500, array( 'message' => 'Internal error' ) );
+		}
 		return isset( $GLOBALS['t_invoices'][ $m[1] ] ) ? t_resp( 200, $GLOBALS['t_invoices'][ $m[1] ] ) : t_resp( 400, array( 'message' => 'not found' ) );
 	}
 	return new WP_Error( 'http_request_failed', 'offline test' );
@@ -149,6 +152,19 @@ t_ok( 'webhook right after a poll still completes the transaction', 200 === t_we
 $d = t_invoice( $form_id );
 $GLOBALS['t_mails'] = array();
 t_ok( 'webhook: signed Settled while the API says New changes nothing', 200 === t_webhook( $d, 'test-secret' ) && 'unpaid' === t_row_status( $d ) && array() === $GLOBALS['t_mails'] );
+
+// 5. Added with the move to coinsnap-core (plan 4, A2): the row's own IDs, and API errors.
+$e = t_invoice( $form_id );
+$f = t_invoice( $form_id );
+$GLOBALS['t_mails']                    = array();
+$GLOBALS['t_invoices'][ $e ]['status'] = 'Settled';
+$GLOBALS['t_invoices'][ $e ]['metadata']['transaction_id'] = $GLOBALS['t_invoices'][ $f ]['metadata']['transaction_id'] ?? 'other';
+t_ok( 'webhook: signed Settled invoice whose metadata.transaction_id belongs to another row: row stays unpaid, no email', 200 === t_webhook( $e, 'test-secret' ) && 'unpaid' === t_row_status( $e ) && array() === $GLOBALS['t_mails'] );
+$GLOBALS['t_invoices'][ $f ]['status'] = 'Settled';
+$GLOBALS['t_api_down']                 = true;
+t_ok( 'webhook: the API answers 500 during confirmation: 503, row unpaid, no email', 503 === t_webhook( $f, 'test-secret' ) && 'unpaid' === t_row_status( $f ) && array() === $GLOBALS['t_mails'] );
+$GLOBALS['t_api_down'] = false;
+t_ok( 'webhook: the retry after the API is back marks it paid and sends the emails once', 200 === t_webhook( $f, 'test-secret' ) && 'paid' === t_row_status( $f ) && 2 === count( $GLOBALS['t_mails'] ) );
 
 echo $GLOBALS['t_fail'] ? $GLOBALS['t_fail'] . " failed\n" : "all passed\n";
 if ( $GLOBALS['t_fail'] ) {

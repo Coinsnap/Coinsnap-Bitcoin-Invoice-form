@@ -10,9 +10,11 @@ declare(strict_types=1);
 namespace CoinsnapBIF\Services;
 
 use CoinsnapBIF\Database\Installer;
-use CoinsnapBIF\Util\CoinsnapBIF_Logger;
 use CoinsnapBIF\Util\CoinsnapBIF_Util_Provider_Factory;
-use CoinsnapBIF\Services\CoinsnapBIF_Security as Security;
+use CoinsnapCore\Admin\SettingsPage;
+use CoinsnapCore\Database\PaymentTable;
+use CoinsnapCore\Rest\WebhookHelper;
+use CoinsnapCore\Util\ProviderFactory;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -164,22 +166,20 @@ class CoinsnapBIF_Services_Payment_Service {
 				}
 			}
 
-			// Convert amount to smallest currency unit (e.g., cents for USD)
-			$amount_cents = intval( round( $amount * 100 ) );
-			if ( $amount_cents <= 0 ) {
-				return array(
-					'success' => false,
-					'message' => __( 'Invalid amount.', 'coinsnap-bitcoin-invoice-form' ),
-				);
-			}
-			// Record exactly the amount the invoice asks for; the payment check compares against it.
-			$amount = $amount_cents / 100;
-
 			// Get currency strictly from form configuration (end user cannot change it)
 			if ( ! empty( $payment_config['currency'] ) ) {
 				$currency = $payment_config['currency'];
 			} else {
 				$currency = 'USD'; // Fallback if not configured on form
+			}
+
+			// The amount in the unit coinsnap-core takes (cents, whole sats); BTC is invoiced in sats.
+			list( $core_amount, $core_currency, $amount ) = self::invoice_amount( (float) $amount, (string) $currency );
+			if ( $core_amount <= 0 ) {
+				return array(
+					'success' => false,
+					'message' => __( 'Invalid amount.', 'coinsnap-bitcoin-invoice-form' ),
+				);
 			}
 
 			// Generate transaction ID
@@ -215,15 +215,63 @@ class CoinsnapBIF_Services_Payment_Service {
 				)
 			);
 
-			// Create payment provider
-			$payment_provider = CoinsnapBIF_Util_Provider_Factory::payment_for_form( $form_id );
+			// The running coinsnap-core must be able to take payments (see coinsnapbif_core_ok()); otherwise no request.
+			if ( ! coinsnapbif_core_ok() ) {
+				return array(
+					'success' => false,
+					'message' => __( 'Failed to create payment invoice.', 'coinsnap-bitcoin-invoice-form' ),
+				);
+			}
 
+			// Create payment provider (the form may override the provider chosen in the settings)
+			$payment_provider = CoinsnapBIF_Util_Provider_Factory::for_form( $form_id );
+			$provider_name    = ( $payment_provider instanceof \CoinsnapCore\Providers\BTCPayProvider ) ? 'btcpay' : 'coinsnap';
 
-			// Create invoice with payment provider
-			$payment_result = $payment_provider->create_invoice( $form_id, $amount_cents, $currency, $invoice_data );
-                        
-                        if ( empty( $payment_result ) || empty( $payment_result['invoice_id'] ) ) {
-				CoinsnapBIF_Logger::error( 'Failed to create payment invoice', array(
+			// Create invoice with payment provider. The keys 1.1.3 sent in metadata are passed as they are
+			// (core sends custom metadata over its own keys); core leaves out empty values.
+			$refusal        = array();
+			$capture        = function ( $response ) use ( &$refusal ) {
+				$refusal = self::refusal_of( $response );
+			};
+			add_action( 'wpbn_coinsnap_response', $capture );
+			add_action( 'wpbn_btcpay_response', $capture );
+			try {
+				$payment_result = $payment_provider->create_invoice(
+					$form_id,
+					$core_amount,
+					$core_currency,
+					array(
+						'order_id' => $transaction_id,
+						'metadata' => array_merge(
+							array(
+								'form_id'        => $form_id,
+								'transaction_id' => $transaction_id,
+								'email'          => (string) $invoice_data['email'],
+								'name'           => (string) $invoice_data['name'],
+								'company'        => (string) $invoice_data['company'],
+								'invoice_number' => (string) $invoice_data['invoice_number'],
+								'description'    => (string) $invoice_data['description'],
+								'wp_version'     => (string) $invoice_data['wp_version'],
+								'plugin_version' => (string) $invoice_data['plugin_version'],
+							),
+							$invoice_data['metadata']
+						),
+					)
+				);
+			} finally {
+				remove_action( 'wpbn_coinsnap_response', $capture );
+				remove_action( 'wpbn_btcpay_response', $capture );
+			}
+
+			if ( empty( $payment_result ) || empty( $payment_result['invoice_id'] ) ) {
+				// The provider's own reason for the merchant (never shown to the visitor), as 1.1.3 logged it.
+				coinsnapbif_logger()->error( 'Invoice creation failed: Invalid response', array(
+					'provider'    => $provider_name,
+					'form_id'     => $form_id,
+					'status_code' => (int) ( $refusal['code'] ?? 0 ),
+					'message'     => (string) ( $refusal['message'] ?? '' ),
+				) );
+				coinsnapbif_logger()->error( 'Failed to create payment invoice', array(
 					'form_id' => $form_id,
 					'amount'  => $amount,
 					'currency' => $currency,
@@ -253,10 +301,11 @@ class CoinsnapBIF_Services_Payment_Service {
 					'customer_name'      => $invoice_data['name'],
 					'customer_email'     => $invoice_data['email'],
 					'customer_company'   => $invoice_data['company'],
-					'amount'             => $amount,
+					// As a string with 8 decimals: wpdb's %f keeps only 6, which cut BTC amounts (0.12345678 -> 0.123457).
+					'amount'             => number_format( (float) $amount, 8, '.', '' ),
 					'currency'           => $currency,
 					'description'        => $invoice_data['description'],
-					'payment_provider'   => ( $payment_provider instanceof \CoinsnapBIF\Providers\Payment\BTCPayProvider ) ? 'btcpay' : 'coinsnap',
+					'payment_provider'   => $provider_name,
 					'payment_invoice_id' => $payment_result['invoice_id'],
 					'payment_url'        => $payment_result['payment_url'] ?? '',
 					'payment_status'     => 'unpaid',
@@ -266,12 +315,12 @@ class CoinsnapBIF_Services_Payment_Service {
 					'updated_at'         => current_time( 'mysql' ),
 				),
 				array(
-					'%d', '%s', '%s', '%s', '%s', '%s', '%f', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s'
+					'%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s'
 				)
 			);
 
 			if ( false === $insert_result ) {
-				CoinsnapBIF_Logger::error( 'Failed to save transaction to database', array(
+				coinsnapbif_logger()->error( 'Failed to save transaction to database', array(
 					'form_id' => $form_id,
 					'transaction_id' => $transaction_id,
 					'wpdb_error' => $wpdb->last_error,
@@ -282,7 +331,7 @@ class CoinsnapBIF_Services_Payment_Service {
 				);
 			}
 
-			CoinsnapBIF_Logger::info( 'Invoice created successfully', array(
+			coinsnapbif_logger()->info( 'Invoice created successfully', array(
 				'form_id' => $form_id,
 				'transaction_id' => $transaction_id,
 				'invoice_id' => $payment_result['invoice_id'],
@@ -313,10 +362,12 @@ class CoinsnapBIF_Services_Payment_Service {
 			);
 
 		} catch ( \Throwable $e ) {
-			CoinsnapBIF_Logger::error( 'Exception in create_invoice', array(
-				'form_id' => $form_id,
-				'error'   => get_class( $e ),
-			) );
+			if ( function_exists( 'coinsnapbif_core_ok' ) && coinsnapbif_core_ok() ) {
+				coinsnapbif_logger()->error( 'Exception in create_invoice', array(
+					'form_id' => $form_id,
+					'error'   => get_class( $e ),
+				) );
+			}
 			return array(
 				'success' => false,
 				'message' => __( 'An error occurred while creating the invoice.', 'coinsnap-bitcoin-invoice-form' ),
@@ -325,8 +376,10 @@ class CoinsnapBIF_Services_Payment_Service {
 	}
 
 	/**
-	 * Handle a webhook whose signature was already checked.
-	 * Takes only invoiceId from the body and decides from the API's answer.
+	 * Handle a webhook whose signature was already checked (WebhookHelper::check_request() in the route's
+	 * permission callback). Takes only invoiceId from the body; whether it is paid comes from the provider's API
+	 * through coinsnap-core (Settled, not marked by hand, created by this plugin, the amount and currency it was
+	 * created for). The plugin adds its own check that the invoice carries this row's form and transaction.
 	 *
 	 * @param string $provider 'coinsnap' or 'btcpay'.
 	 * @param string $raw_body Raw request body.
@@ -339,36 +392,70 @@ class CoinsnapBIF_Services_Payment_Service {
 			return 200;
 		}
 		$claims_paid = in_array( $data['type'] ?? '', array( 'Settled', 'InvoiceSettled' ), true );
+		$core        = coinsnapbif_core();
 
-		try {
-			$invoice = Security::fetch_invoice( $provider, $invoice_id );
-		} catch ( \RuntimeException $e ) {
-			Security::log( 'info', 'retry: API unavailable', $invoice_id );
+		// The update to coinsnap-core is still writing amount records for open invoices (500 rows per request):
+		// without its record core would refuse a real payment. A 503 makes the provider send the webhook again later.
+		if ( ! Installer::upgrade_done() ) {
+			WebhookHelper::log( $core, 'info', 'retry: update in progress', $invoice_id );
 			return 503;
 		}
-		if ( null === $invoice ) {
-			Security::log( 'info', 'unknown invoice', $invoice_id );
+
+		try {
+			$status = self::ask_api( $provider, $invoice_id );
+		} catch ( \Throwable $e ) {
+			$status = null;
+		}
+		if ( null === $status || ! empty( $status['retry'] ) ) {
+			// Not configured, network error or 5xx: a 503 makes the provider send the webhook again.
+			WebhookHelper::log( $core, 'info', 'retry: API unavailable', $invoice_id );
+			return 503;
+		}
+		if ( 'error' === ( $status['status'] ?? '' ) ) {
+			WebhookHelper::log( $core, 'info', 'unknown invoice', $invoice_id ); // Coinsnap 400 / BTCPay 404, e.g. a dashboard test webhook.
 			return 200;
 		}
+		$invoice = is_array( $status['metadata'] ?? null ) ? $status['metadata'] : array();
 
 		$row = self::find_row( $provider, $invoice_id, $invoice );
 		if ( null === $row ) {
-			Security::log( 'info', 'not ours', $invoice_id );
+			WebhookHelper::log( $core, 'info', 'not ours', $invoice_id );
 			return 200;
 		}
 
-		$result = self::apply_invoice( $row, $invoice, $provider );
+		$result = self::apply_invoice( $row, $invoice, ! empty( $status['paid'] ) );
 		if ( 'not paid' === $result ) {
 			$forged = $claims_paid && 'Marked' !== ( $invoice['additionalStatus'] ?? '' );
-			Security::log(
+			WebhookHelper::log(
+				$core,
 				$forged ? 'security' : 'info',
 				$forged ? 'forged status' : 'status ' . preg_replace( '/[^A-Za-z]/', '', (string) ( $invoice['status'] ?? '?' ) ),
 				$invoice_id
 			);
 		} else {
-			Security::log( 'info', $result, $invoice_id );
+			WebhookHelper::log( $core, 'info', $result, $invoice_id );
 		}
 		return 200;
+	}
+
+	/**
+	 * Ask the provider's API about an invoice through coinsnap-core. Null when the provider is not configured
+	 * (the caller treats that like an unreachable API).
+	 *
+	 * @param string $provider   'coinsnap' or 'btcpay'.
+	 * @param string $invoice_id Invoice ID.
+	 * @return array|null { paid: bool, status: string, metadata: array (the invoice as the API returned it), retry?: bool }
+	 */
+	private static function ask_api( string $provider, string $invoice_id ): ?array {
+		$core = coinsnapbif_core();
+		$s    = SettingsPage::get_settings_for( $core );
+		$set  = 'btcpay' === $provider
+			? ( '' !== (string) $s['btcpay_host'] && '' !== (string) $s['btcpay_api_key'] && '' !== (string) $s['btcpay_store_id'] )
+			: ( '' !== (string) $s['coinsnap_api_key'] && '' !== (string) $s['coinsnap_store_id'] );
+		if ( ! $set ) {
+			return null;
+		}
+		return ProviderFactory::create( $core, 'btcpay' === $provider ? 'btcpay' : 'coinsnap' )->check_invoice_status( $invoice_id );
 	}
 
 	/**
@@ -384,7 +471,7 @@ class CoinsnapBIF_Services_Payment_Service {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- payment state must not come from a cache.
 		$row = $wpdb->get_row(
 			$wpdb->prepare(
-				'SELECT id, form_id, transaction_id, amount, currency, payment_provider, payment_status FROM %i WHERE payment_invoice_id = %s AND payment_provider = %s',
+				'SELECT id, form_id, transaction_id, amount, currency, payment_provider, payment_invoice_id, payment_status FROM %i WHERE payment_invoice_id = %s AND payment_provider = %s',
 				Installer::table_name(),
 				$invoice_id,
 				$provider
@@ -406,30 +493,24 @@ class CoinsnapBIF_Services_Payment_Service {
 	}
 
 	/**
-	 * Apply the API's answer to a transaction. Only unpaid (or expired) becomes paid,
-	 * once; Expired/Invalid only ever turn an unpaid transaction into failed.
+	 * Apply the API's answer to a transaction. Paid: core's PaymentTable::mark_paid_once() moves the row from
+	 * unpaid (or failed, for a late payment) to paid in one statement, so emails go out once; Expired/Invalid
+	 * only ever turn an unpaid transaction into failed.
 	 *
-	 * @param object $row      Transaction row.
-	 * @param array  $invoice  Invoice from the API.
-	 * @param string $provider Provider.
-	 * @return string 'paid', 'already processed', 'expired' or 'not paid'.
+	 * @param object $row     Transaction row.
+	 * @param array  $invoice Invoice from the API.
+	 * @param bool   $paid    Core's answer: the invoice pays what this plugin created it for.
+	 * @return string 'paid', 'already processed' or 'not paid'.
 	 */
-	private static function apply_invoice( $row, array $invoice, string $provider ): string {
+	private static function apply_invoice( $row, array $invoice, bool $paid ): string {
 		global $wpdb;
 		$table = Installer::table_name();
 
-		if ( Security::invoice_pays( $invoice, $row->amount, (string) $row->currency, 'btcpay' === $provider ) ) {
-			// One row per invoice: the conditional update lets exactly one request through.
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- atomic state change.
-			$changed = $wpdb->query(
-				$wpdb->prepare(
-					"UPDATE %i SET payment_status = 'paid', updated_at = %s WHERE id = %d AND payment_status IN ('unpaid','failed')",
-					$table,
-					current_time( 'mysql' ),
-					(int) $row->id
-				)
-			);
-			if ( 1 === (int) $changed ) {
+		if ( $paid ) {
+			if ( PaymentTable::mark_paid_once( coinsnapbif_core(), (string) $row->payment_invoice_id ) ) {
+				// As before: updated_at in the site's time zone.
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- follows the state change.
+				$wpdb->update( $table, array( 'updated_at' => current_time( 'mysql' ) ), array( 'id' => (int) $row->id ), array( '%s' ), array( '%d' ) );
 				self::send_payment_notification( (int) $row->id );
 				return 'paid';
 			}
@@ -479,19 +560,22 @@ class CoinsnapBIF_Services_Payment_Service {
 		// At most one API call per invoice every 10 seconds, however often the page polls;
 		// in between the answer is the stored status.
 		$throttle = 'coinsnapbif_poll_' . md5( $invoice_id );
-		if ( 'unpaid' === $status && false === get_transient( $throttle ) ) {
+		if ( 'unpaid' === $status && false === get_transient( $throttle ) && coinsnapbif_core_ok() && Installer::upgrade_done() ) {
 			set_transient( $throttle, 1, 10 );
 			$provider = 'btcpay' === $transaction->payment_provider ? 'btcpay' : 'coinsnap';
 			try {
-				$invoice = Security::fetch_invoice( $provider, $invoice_id );
-			} catch ( \RuntimeException $e ) {
-				$invoice = null;
+				$api = self::ask_api( $provider, $invoice_id );
+			} catch ( \Throwable $e ) {
+				$api = null;
 			}
-			$row = $invoice ? self::find_row( $provider, $invoice_id, $invoice ) : null;
-			if ( $row ) {
-				$result = self::apply_invoice( $row, $invoice, $provider );
-				if ( 'paid' === $result || 'already processed' === $result ) {
-					$status = 'paid';
+			if ( null !== $api && empty( $api['retry'] ) && 'error' !== ( $api['status'] ?? '' ) ) {
+				$invoice = is_array( $api['metadata'] ?? null ) ? $api['metadata'] : array();
+				$row     = self::find_row( $provider, $invoice_id, $invoice );
+				if ( $row ) {
+					$result = self::apply_invoice( $row, $invoice, ! empty( $api['paid'] ) );
+					if ( 'paid' === $result || 'already processed' === $result ) {
+						$status = 'paid';
+					}
 				}
 			}
 		}
@@ -504,6 +588,58 @@ class CoinsnapBIF_Services_Payment_Service {
 				'status'     => 'paid' === $status ? 'paid' : ( 'unpaid' === $status ? 'pending' : $status ),
 			),
 		);
+	}
+
+	/**
+	 * The amount and currency to give coinsnap-core, and the amount to record for the form's currency.
+	 * Core takes whole cents for currencies, whole sats for SATS, and has no fractional BTC.
+	 * - SATS: rounded to whole sats (1.1.3 sent fractions such as 21000.5).
+	 * - BTC:  invoiced in SATS, rounded to whole sats (1.1.3 rounded BTC to 2 decimals: 0.12345678 BTC became 0.12).
+	 *         The row keeps the form's currency BTC with the invoiced amount (sats / 100 000 000).
+	 * - Anything else: cents, as in 1.1.3.
+	 *
+	 * @param float  $amount   Amount in the form's currency, after the discount.
+	 * @param string $currency Form currency.
+	 * @return array{0:int,1:string,2:float} [ amount for core, currency for core, amount to record ]
+	 */
+	public static function invoice_amount( float $amount, string $currency ): array {
+		if ( 'SATS' === $currency ) {
+			$sats = (int) round( $amount );
+			return array( $sats, 'SATS', (float) $sats );
+		}
+		if ( 'BTC' === $currency ) {
+			$sats = (int) round( $amount * 100000000 );
+			return array( $sats, 'SATS', $sats / 100000000 );
+		}
+		$cents = (int) round( $amount * 100 );
+		return array( $cents, $currency, $cents / 100 );
+	}
+
+	/**
+	 * Status and message of a failed create-invoice answer (core passes the raw answer to the
+	 * wpbn_coinsnap_response / wpbn_btcpay_response actions). Plain text, at most 200 characters; never the body.
+	 *
+	 * @param mixed $response wp_remote_request() result.
+	 * @return array{code:int,message:string} Empty for a 2xx answer.
+	 */
+	private static function refusal_of( $response ): array {
+		if ( is_wp_error( $response ) ) {
+			return array( 'code' => 0, 'message' => mb_substr( sanitize_text_field( $response->get_error_message() ), 0, 200 ) );
+		}
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( $code >= 200 && $code < 300 ) {
+			return array();
+		}
+		$b          = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+		$candidates = is_array( $b ) ? array( $b['message'] ?? null, $b['error'] ?? null, $b['errors'][0]['message'] ?? null, $b[0]['message'] ?? null ) : array();
+		$message    = '';
+		foreach ( $candidates as $c ) {
+			if ( is_string( $c ) && '' !== trim( $c ) ) {
+				$message = mb_substr( sanitize_text_field( $c ), 0, 200 );
+				break;
+			}
+		}
+		return array( 'code' => $code, 'message' => $message );
 	}
 
 	/**
@@ -574,7 +710,8 @@ Description: {description}', 'coinsnap-bitcoin-invoice-form' ),
 			'{invoice_number}'  => $transaction->invoice_number,
 			'{customer_name}'   => $transaction->customer_name,
 			'{customer_email}'  => $transaction->customer_email,
-			'{amount}'          => $transaction->amount,
+			// BTC rows hold up to 8 decimals; MySQL may print small values as 4.0e-7.
+			'{amount}'          => 'BTC' === (string) $transaction->currency ? number_format( (float) $transaction->amount, 8, '.', '' ) : $transaction->amount,
 			'{currency}'        => $transaction->currency,
 			'{payment_status}'  => ucfirst( $transaction->payment_status ),
 			'{transaction_id}'  => $transaction->transaction_id,
@@ -590,7 +727,7 @@ Description: {description}', 'coinsnap-bitcoin-invoice-form' ),
 		$headers = array( 'Content-Type: text/plain; charset=UTF-8' );
 		wp_mail( $admin_config['admin_email'], $email_subject, $email_message, $headers );
 
-		CoinsnapBIF_Logger::info( 'Payment notification email sent (admin)', array(
+		coinsnapbif_logger()->info( 'Payment notification email sent (admin)', array(
 			'invoice_id' => $invoice_id,
 		) );
 
@@ -602,11 +739,11 @@ Description: {description}', 'coinsnap-bitcoin-invoice-form' ),
 			$customer_subject = str_replace( array_keys( $placeholders ), array_values( $placeholders ), $customer_config['customer_email_subject'] );
 			$customer_message = str_replace( array_keys( $placeholders ), array_values( $placeholders ), $customer_config['customer_email_template'] );
 			wp_mail( $customer_email, $customer_subject, $customer_message, $headers );
-			CoinsnapBIF_Logger::info( 'Payment notification email sent (customer)', array(
+			coinsnapbif_logger()->info( 'Payment notification email sent (customer)', array(
 				'invoice_id' => $invoice_id,
 			) );
 		} else {
-			CoinsnapBIF_Logger::info( 'Customer email not sent', array(
+			coinsnapbif_logger()->info( 'Customer email not sent', array(
 				'invoice_id'      => $invoice_id,
 				'enabled_flag'    => $enabled_raw,
 				'has_customer_email' => ! empty( $customer_email ),
