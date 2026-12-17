@@ -557,13 +557,13 @@ class CoinsnapBIF_Plugin {
 		// double-quoted fill attributes only, so the outline sits in a mask and the painted rect takes the colour.
 		$menu_icon = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMCIgdmlld0JveD0iMCAwIDI0IDI0Ij48bWFzayBpZD0ibSI+PGcgZmlsbD0nbm9uZScgc3Ryb2tlPScjZmZmJyBzdHJva2Utd2lkdGg9JzEuOScgc3Ryb2tlLWxpbmVjYXA9J3JvdW5kJyBzdHJva2UtbGluZWpvaW49J3JvdW5kJz48cGF0aCBkPSJNNiAzaDEydjE4bC0zLTItMyAyLTMtMi0zIDJ6TTkgN2g2TTkgMTFoNk05IDE1aDQiLz48L2c+PC9tYXNrPjxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iI2E3YWFhZCIgbWFzaz0idXJsKCNtKSIvPjwvc3ZnPg==';
 		add_menu_page(
-			__( 'Coinsnap Invoice Form', 'coinsnap-bitcoin-invoice-form' ),
-			__( 'Coinsnap Invoice Form', 'coinsnap-bitcoin-invoice-form' ),
+			__( 'Coinsnap Invoice', 'coinsnap-bitcoin-invoice-form' ),
+			__( 'Coinsnap Invoice', 'coinsnap-bitcoin-invoice-form' ),
 			'manage_options',
 			'coinsnapbif-transactions',
 			array( $this, 'render_transactions_page' ),
 			$menu_icon,
-			56
+			100.03 // One block for all Coinsnap plugins: Paywall .01, Donation .02, Invoice Form .03, Crowdfunding .04, Booking Form .05, Pay-per-comment .06, Voting .07.
 		);
 		add_submenu_page(
 			'coinsnapbif-transactions',
