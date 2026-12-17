@@ -397,7 +397,7 @@ class CoinsnapBIF_Shortcode_Invoice_Form_Shortcode {
 					// Display the currency as read-only to the user; do not allow changing it on the frontend.
 					// Include a hidden input for compatibility, but backend enforces form-configured currency regardless.
 					echo '<input type="hidden" name="' . esc_attr( $field_name ) . '" value="' . esc_attr( $selected_currency ) . '"' . ( $required ? ' required' : '' ) . ' />';
-					echo '<input type="text" id="' . esc_attr( $field_id ) . '_display" value="' . esc_attr( $selected_currency ) . '" readonly disabled style="background:#f8f8f8; color:#333; max-width:120px;" aria-readonly="true" />';
+					echo '<input type="text" id="' . esc_attr( $field_id ) . '_display" value="' . esc_attr( $selected_currency ) . '" readonly disabled class="bif-currency-fixed" aria-readonly="true" />';
 					break;
 				case 'email':
 					echo '<input type="email" id="' . esc_attr( $field_id ) . '" name="' . esc_attr( $field_name ) . '"' . ( $required ? ' required' : '' ) . ' />';
