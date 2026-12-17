@@ -8,7 +8,6 @@
  * Author URI:         https://coinsnap.io/
  * Text Domain:        coinsnap-bitcoin-invoice-form
  * Domain Path:         /languages
- * Tested up to:        6.9
  * Requires at least:   6.2
  * Requires PHP:        7.4
  * License:             GPL2
