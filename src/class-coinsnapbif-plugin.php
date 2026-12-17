@@ -553,13 +553,16 @@ class CoinsnapBIF_Plugin {
 	 * Register admin menus and submenus: the slugs of 1.1.3, opened by core's screens.
 	 */
 	public function register_admin_menu(): void {
+		// Menu icon, source in assets/images/menu-icon.svg. WordPress recolours a menu icon by rewriting
+		// double-quoted fill attributes only, so the outline sits in a mask and the painted rect takes the colour.
+		$menu_icon = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMCIgdmlld0JveD0iMCAwIDI0IDI0Ij48bWFzayBpZD0ibSI+PGcgZmlsbD0nbm9uZScgc3Ryb2tlPScjZmZmJyBzdHJva2Utd2lkdGg9JzEuOScgc3Ryb2tlLWxpbmVjYXA9J3JvdW5kJyBzdHJva2UtbGluZWpvaW49J3JvdW5kJz48cGF0aCBkPSJNNiAzaDEydjE4bC0zLTItMyAyLTMtMi0zIDJ6TTkgN2g2TTkgMTFoNk05IDE1aDQiLz48L2c+PC9tYXNrPjxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iI2E3YWFhZCIgbWFzaz0idXJsKCNtKSIvPjwvc3ZnPg==';
 		add_menu_page(
-			__( 'Bitcoin Invoice Forms', 'coinsnap-bitcoin-invoice-form' ),
-			__( 'Bitcoin Invoice Forms', 'coinsnap-bitcoin-invoice-form' ),
+			__( 'Coinsnap Invoice Form', 'coinsnap-bitcoin-invoice-form' ),
+			__( 'Coinsnap Invoice Form', 'coinsnap-bitcoin-invoice-form' ),
 			'manage_options',
 			'coinsnapbif-transactions',
 			array( $this, 'render_transactions_page' ),
-			'dashicons-money-alt',
+			$menu_icon,
 			56
 		);
 		add_submenu_page(
