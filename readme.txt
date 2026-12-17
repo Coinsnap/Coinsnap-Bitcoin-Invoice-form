@@ -3,7 +3,7 @@
 Contributors: coinsnap
 Tags: bitcoin, lightning, invoice payments, bitcoin invoice, btcpay server
 Requires at least: 6.2
-Tested up to: 6.9.9
+Tested up to: 7.2
 Requires PHP: 7.4
 Stable tag: 1.1.3
 License: GPL2
