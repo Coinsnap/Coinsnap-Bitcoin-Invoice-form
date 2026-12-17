@@ -41,6 +41,12 @@
         }
 
         // Disable submit button and show loading state
+        // Keep the button's own label (the form may set one) to put it back afterwards.
+        var buttonLabel = submitButton.data('bif-label');
+        if (!buttonLabel) {
+            buttonLabel = $.trim(submitButton.text()) || 'Pay with Bitcoin';
+            submitButton.data('bif-label', buttonLabel);
+        }
         submitButton.prop('disabled', true).text('Processing...');
         messagesContainer.hide();
 
@@ -59,7 +65,7 @@
             },
             success: function(response) {
                 if (response.success) {
-                    showPaymentModal(formId, response.data);
+                    showPaymentModal(formId, response.data, form.attr('data-form-inline-id'));
                 } else {
                     showFormError(form, response.message || 'An error occurred. Please try again.');
                 }
@@ -73,7 +79,7 @@
             },
             complete: function() {
                 // Re-enable submit button
-                submitButton.prop('disabled', false).text('Pay with Bitcoin');
+                submitButton.prop('disabled', false).text(buttonLabel);
             }
         });
     }
@@ -205,7 +211,7 @@
     /**
      * Show payment modal
      */
-    function showPaymentModal(formId, paymentData) {
+    function showPaymentModal(formId, paymentData, formInlineId) {
 
         // Try inline modal for Coinsnap-compatible checkout link; otherwise redirect
         try {
@@ -214,6 +220,8 @@
 
             // Store originating form id for later inline messaging
             modal.backdrop.dataset.formId = String(formId);
+            // The form's own class carries its inline id (bif-form-<inline id>), not the form's post ID.
+            modal.backdrop.dataset.formInlineId = formInlineId ? String(formInlineId) : '';
 
             // Set redirect data on the backdrop
             if (paymentData.success_page) {
@@ -298,11 +306,13 @@
             } else {
                 var thankYouMessage = modal.backdrop.dataset.thankYouMessage || 'Thank you! Your payment has been processed successfully.';
                 var formId = modal.backdrop.dataset.formId;
-                if (formId) {
-                    var formEl = document.querySelector('.bif-form-' + formId);
-                    if (formEl) {
-                        showFormSuccess($(formEl), thankYouMessage);
-                    }
+                var formInlineId = modal.backdrop.dataset.formInlineId;
+                var formEl = formInlineId ? document.querySelector('form.bif-form-' + formInlineId) : null;
+                if (!formEl && formId) {
+                    formEl = document.querySelector('form.bif-form[data-form-id="' + formId + '"]');
+                }
+                if (formEl) {
+                    showFormSuccess($(formEl), thankYouMessage);
                 }
             }
         }, 1500);

@@ -96,14 +96,51 @@
   vertical-align: top;
 }
 
-.bif-field-amount {
-  width: calc(80% - 10px);
+.bif-field-amount,
+.bif-field-currency {
+  vertical-align: bottom;
 }
 
+.bif-field-amount {
+  width: calc(100% - 180px);
+}
 
 .bif-field-currency {
-  width: calc(20% - 10px);
+  width: 160px;
   margin-left: 20px;
+}
+
+/* The label stays on one line, so both inputs sit on the same line. */
+.bif-field-currency label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A currency fixed by the form: shown as a value, not as a field to fill in. */
+.bif-field-currency input[readonly],
+.bif-field-currency input.bif-currency-fixed {
+  background: #f6f7f7;
+  color: #333;
+  opacity: 1;
+  -webkit-text-fill-color: #333;
+  font-weight: 600;
+  text-align: center;
+  cursor: default;
+}
+
+.bif-field-currency input.bif-currency-fixed:focus {
+  border-color: #ddd;
+  box-shadow: none;
+}
+
+.bif-field select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='none' stroke='%23555' stroke-width='1.5' d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
 }
 
 /* Discount badge and totals */
