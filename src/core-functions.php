@@ -27,7 +27,7 @@ if ( ! function_exists( 'coinsnapbif_core' ) ) {
 		if ( null === $core ) {
 			$core = new \CoinsnapCore\PluginInstance(
 				array(
-					'plugin_name'              => 'Bitcoin Invoice Form',
+					'plugin_name'              => 'Coinsnap Invoice',
 					'option_key'               => 'bif_settings',
 					'webhook_key'              => 'coinsnapbif_webhook',
 					'table_suffix'             => 'coinsnapbif_invoices',

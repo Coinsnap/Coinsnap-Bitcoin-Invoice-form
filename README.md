@@ -1,8 +1,8 @@
-# Coinsnap Bitcoin Invoice Form for WordPress
+# Coinsnap Invoice for WordPress
 
 **Bitcoin invoice payment plugin for WordPress — let customers pay existing invoices with Bitcoin and Lightning using Coinsnap or your own BTCPay Server.**
 
-Coinsnap Bitcoin Invoice Form adds a professional Bitcoin payment form to a WordPress website without changing how invoices are created, sent or managed.
+Coinsnap Invoice adds a professional Bitcoin payment form to a WordPress website without changing how invoices are created, sent or managed.
 
 Customers open a dedicated payment page, enter their **invoice number** and **invoice amount**, and complete the payment by scanning a QR code. Payments can be made via **Lightning or Bitcoin on-chain**.
 
@@ -108,9 +108,9 @@ Coinsnap follows a non-custodial approach and does not hold merchant Bitcoin.
 ### Install from WordPress.org
 
 1. In WordPress, go to **Plugins → Add New**.
-2. Search for **Bitcoin Invoice Form**.
+2. Search for **Coinsnap Invoice**.
 3. Click **Install Now** and activate the plugin.
-4. Go to **Bitcoin Invoice Forms → Settings**.
+4. Go to **Coinsnap Invoice → Settings**.
 5. Connect Coinsnap or BTCPay Server.
 6. Create an invoice form.
 7. Add its shortcode to a WordPress page.
