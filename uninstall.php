@@ -1,6 +1,6 @@
 <?php
 /**
- * Uninstall: removes what Bitcoin Invoice Form and its coinsnap-core instance created, and nothing of any other
+ * Uninstall: removes what Coinsnap Invoice and its coinsnap-core instance created, and nothing of any other
  * plugin: the settings (API keys), the webhook record (secrets), the data version, the payment table, core's
  * amount records of this plugin, the plugin's transients and the log folder wp-content/uploads/bif-logs.
  * The invoice forms themselves (posts of type coinsnapbif) are content and stay, as WordPress plugins usually do.

@@ -165,7 +165,7 @@ class CoinsnapBIF_Plugin {
 			echo esc_html(
 				sprintf(
 					/* translators: %s: version of the Coinsnap payment library that runs on the site */
-					__( 'Bitcoin Invoice Form takes no payments: the Coinsnap payment library running on this site (version %s) is too old. Another Coinsnap plugin loaded it first; update that plugin (see the notice naming it) or deactivate it.', 'coinsnap-bitcoin-invoice-form' ),
+					__( 'Coinsnap Invoice takes no payments: the Coinsnap payment library running on this site (version %s) is too old. Another Coinsnap plugin loaded it first; update that plugin (see the notice naming it) or deactivate it.', 'coinsnap-bitcoin-invoice-form' ),
 					'' !== $running ? $running : '?'
 				)
 			);
@@ -188,17 +188,17 @@ class CoinsnapBIF_Plugin {
 
 		if ( empty( $coinsnap_url ) ) {
 			echo '<div class="notice notice-error"><p>';
-			esc_html_e( 'Bitcoin Invoice Form: Server URL is not set', 'coinsnap-bitcoin-invoice-form' );
+			esc_html_e( 'Coinsnap Invoice: Server URL is not set', 'coinsnap-bitcoin-invoice-form' );
 			echo '</p></div>';
 		}
 		if ( empty( $coinsnap_store_id ) ) {
 			echo '<div class="notice notice-error"><p>';
-			esc_html_e( 'Bitcoin Invoice Form: Store ID is not set', 'coinsnap-bitcoin-invoice-form' );
+			esc_html_e( 'Coinsnap Invoice: Store ID is not set', 'coinsnap-bitcoin-invoice-form' );
 			echo '</p></div>';
 		}
 		if ( empty( $coinsnap_api_key ) ) {
 			echo '<div class="notice notice-error"><p>';
-			esc_html_e( 'Bitcoin Invoice Form: API Key is not set', 'coinsnap-bitcoin-invoice-form' );
+			esc_html_e( 'Coinsnap Invoice: API Key is not set', 'coinsnap-bitcoin-invoice-form' );
 			echo '</p></div>';
 		}
 
@@ -210,7 +210,7 @@ class CoinsnapBIF_Plugin {
 			$reason = Registrar::last_error( coinsnapbif_core() );
 			printf(
 				'<div class="notice notice-warning"><p>%s <a class="button" href="%s">%s</a></p>%s</div>',
-				esc_html__( 'Bitcoin Invoice Form: payments are not confirmed by webhook until the webhook is connected.', 'coinsnap-bitcoin-invoice-form' ),
+				esc_html__( 'Coinsnap Invoice: payments are not confirmed by webhook until the webhook is connected.', 'coinsnap-bitcoin-invoice-form' ),
 				esc_url( $url ),
 				esc_html__( 'Connect webhook', 'coinsnap-bitcoin-invoice-form' ),
 				'' === $reason ? '' : '<p>' . esc_html(
@@ -226,8 +226,8 @@ class CoinsnapBIF_Plugin {
 		if ( 'ok' === $webhook_result || 'failed' === $webhook_result ) {
 			echo '<div class="notice notice-' . ( 'ok' === $webhook_result ? 'success' : 'error' ) . '"><p>';
 			echo ( 'ok' === $webhook_result )
-				? esc_html__( 'Bitcoin Invoice Form: webhook connected.', 'coinsnap-bitcoin-invoice-form' )
-				: esc_html__( 'Bitcoin Invoice Form: unable to connect the webhook. Check the connection settings.', 'coinsnap-bitcoin-invoice-form' );
+				? esc_html__( 'Coinsnap Invoice: webhook connected.', 'coinsnap-bitcoin-invoice-form' )
+				: esc_html__( 'Coinsnap Invoice: unable to connect the webhook. Check the connection settings.', 'coinsnap-bitcoin-invoice-form' );
 			echo '</p>';
 			// One line per provider (forms may override the provider, so both can be connected).
 			$results = get_transient( self::RESULTS_TRANSIENT . get_current_user_id() );
@@ -460,7 +460,7 @@ class CoinsnapBIF_Plugin {
 			$this->sendJsonResponse(
 				array(
 					'result'  => false,
-					'message' => __( 'Bitcoin Invoice Form: the Coinsnap payment library on this site is too old; no payments are taken.', 'coinsnap-bitcoin-invoice-form' ),
+					'message' => __( 'Coinsnap Invoice: the Coinsnap payment library on this site is too old; no payments are taken.', 'coinsnap-bitcoin-invoice-form' ),
 				)
 			);
 		}
@@ -472,13 +472,13 @@ class CoinsnapBIF_Plugin {
 		$coinsnap_provider = ( $this->getPaymentProvider() === 'btcpay' ) ? 'BTCPay server' : 'Coinsnap';
 
 		if ( empty( $coinsnap_url ) ) {
-			$this->sendJsonResponse( array( 'result' => false, 'message' => __( 'Bitcoin Invoice Form: Server URL is not set', 'coinsnap-bitcoin-invoice-form' ) ) );
+			$this->sendJsonResponse( array( 'result' => false, 'message' => __( 'Coinsnap Invoice: Server URL is not set', 'coinsnap-bitcoin-invoice-form' ) ) );
 		}
 		if ( empty( $coinsnap_store_id ) ) {
-			$this->sendJsonResponse( array( 'result' => false, 'message' => __( 'Bitcoin Invoice Form: Store ID is not set', 'coinsnap-bitcoin-invoice-form' ) ) );
+			$this->sendJsonResponse( array( 'result' => false, 'message' => __( 'Coinsnap Invoice: Store ID is not set', 'coinsnap-bitcoin-invoice-form' ) ) );
 		}
 		if ( empty( $coinsnap_api_key ) ) {
-			$this->sendJsonResponse( array( 'result' => false, 'message' => __( 'Bitcoin Invoice Form: API Key is not set', 'coinsnap-bitcoin-invoice-form' ) ) );
+			$this->sendJsonResponse( array( 'result' => false, 'message' => __( 'Coinsnap Invoice: API Key is not set', 'coinsnap-bitcoin-invoice-form' ) ) );
 		}
 
 		try {
@@ -490,7 +490,7 @@ class CoinsnapBIF_Plugin {
 				$this->sendJsonResponse(
 					array(
 						'result'  => $connected,
-						'message' => __( 'Bitcoin Invoice Form: Connection to server is established.', 'coinsnap-bitcoin-invoice-form' ) . ' ' . esc_html( $coinsnap_provider ) . '<br/>'
+						'message' => __( 'Coinsnap Invoice: Connection to server is established.', 'coinsnap-bitcoin-invoice-form' ) . ' ' . esc_html( $coinsnap_provider ) . '<br/>'
 							. ( $connected ? esc_html__( 'Webhook: connected', 'coinsnap-bitcoin-invoice-form' ) : esc_html__( 'Webhook: not connected', 'coinsnap-bitcoin-invoice-form' ) )
 							. ( '' !== $webhook_error ? ' (' . esc_html( $webhook_error ) . ')' : '' ),
 					)
@@ -499,14 +499,14 @@ class CoinsnapBIF_Plugin {
 			$this->sendJsonResponse(
 				array(
 					'result'  => false,
-					'message' => __( 'Coinsnap Bitcoin Invoice Form: Store is not available - error ', 'coinsnap-bitcoin-invoice-form' ) . (int) ( $store['code'] ?? 0 ),
+					'message' => __( 'Coinsnap Invoice: Store is not available - error ', 'coinsnap-bitcoin-invoice-form' ) . (int) ( $store['code'] ?? 0 ),
 				)
 			);
 		} catch ( \Throwable $e ) {
 			$this->sendJsonResponse(
 				array(
 					'result'  => false,
-					'message' => __( 'Bitcoin Invoice Form: API connection is not established', 'coinsnap-bitcoin-invoice-form' ),
+					'message' => __( 'Coinsnap Invoice: API connection is not established', 'coinsnap-bitcoin-invoice-form' ),
 				)
 			);
 		}
@@ -553,14 +553,17 @@ class CoinsnapBIF_Plugin {
 	 * Register admin menus and submenus: the slugs of 1.1.3, opened by core's screens.
 	 */
 	public function register_admin_menu(): void {
+		// Menu icon, source in assets/images/menu-icon.svg. WordPress recolours a menu icon by rewriting
+		// double-quoted fill attributes only, so the outline sits in a mask and the painted rect takes the colour.
+		$menu_icon = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMCIgdmlld0JveD0iMCAwIDI0IDI0Ij48bWFzayBpZD0ibSI+PGcgZmlsbD0nbm9uZScgc3Ryb2tlPScjZmZmJyBzdHJva2Utd2lkdGg9JzEuOScgc3Ryb2tlLWxpbmVjYXA9J3JvdW5kJyBzdHJva2UtbGluZWpvaW49J3JvdW5kJz48cGF0aCBkPSJNNiAzaDEydjE4bC0zLTItMyAyLTMtMi0zIDJ6TTkgN2g2TTkgMTFoNk05IDE1aDQiLz48L2c+PC9tYXNrPjxyZWN0IHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgZmlsbD0iI2E3YWFhZCIgbWFzaz0idXJsKCNtKSIvPjwvc3ZnPg==';
 		add_menu_page(
-			__( 'Bitcoin Invoice Forms', 'coinsnap-bitcoin-invoice-form' ),
-			__( 'Bitcoin Invoice Forms', 'coinsnap-bitcoin-invoice-form' ),
+			__( 'Coinsnap Invoice', 'coinsnap-bitcoin-invoice-form' ),
+			__( 'Coinsnap Invoice', 'coinsnap-bitcoin-invoice-form' ),
 			'manage_options',
 			'coinsnapbif-transactions',
 			array( $this, 'render_transactions_page' ),
-			'dashicons-money-alt',
-			56
+			$menu_icon,
+			100.03 // One block for all Coinsnap plugins: Paywall .01, Donation .02, Invoice Form .03, Crowdfunding .04, Booking Form .05, Pay-per-comment .06, Voting .07.
 		);
 		add_submenu_page(
 			'coinsnapbif-transactions',
@@ -626,7 +629,7 @@ class CoinsnapBIF_Plugin {
 		if ( coinsnapbif_core_ok() ) {
 			return false;
 		}
-		echo '<div class="wrap"><h1>' . esc_html__( 'Bitcoin Invoice Forms', 'coinsnap-bitcoin-invoice-form' ) . '</h1><p>'
+		echo '<div class="wrap"><h1>' . esc_html__( 'Coinsnap Invoice', 'coinsnap-bitcoin-invoice-form' ) . '</h1><p>'
 			. esc_html__( 'This page needs a newer Coinsnap payment library than the one running on this site. See the notice above.', 'coinsnap-bitcoin-invoice-form' )
 			. '</p></div>';
 		return true;

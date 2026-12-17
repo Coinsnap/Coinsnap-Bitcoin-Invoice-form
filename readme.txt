@@ -1,11 +1,11 @@
-=== Bitcoin Invoice Form ===
+=== Coinsnap Invoice ===
 
 Contributors: coinsnap
 Tags: bitcoin, lightning, invoice payments, bitcoin invoice, btcpay server
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.3
+Stable tag: 1.1.4
 License: GPL2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -15,7 +15,7 @@ Let customers pay existing invoices with Bitcoin and Lightning directly on your 
 
 = Accept Bitcoin invoice payments directly on WordPress =
 
-Coinsnap Bitcoin Invoice Form adds a professional Bitcoin payment form to your WordPress website without changing how you create, send or manage invoices.
+Coinsnap Invoice adds a professional Bitcoin payment form to your WordPress website without changing how you create, send or manage invoices.
 
 Your customer opens a dedicated payment page, enters the **invoice number** and **invoice amount**, and pays by scanning a QR code. Payments can be made via **Lightning or Bitcoin on-chain**.
 
@@ -119,11 +119,11 @@ Coinsnap follows a non-custodial approach and does not hold merchant Bitcoin.
 == Installation ==
 
 1. In WordPress, go to **Plugins → Add New**.
-2. Search for **Bitcoin Invoice Form**.
+2. Search for **Coinsnap Invoice**.
 3. Click **Install Now** and activate the plugin.
-4. Go to **Bitcoin Invoice Forms → Settings**.
+4. Go to **Coinsnap Invoice → Settings**.
 5. Select Coinsnap or BTCPay Server and connect the payment provider.
-6. Go to **Bitcoin Invoice Forms → Invoice Forms** and create a form.
+6. Go to **Coinsnap Invoice → Invoice Forms** and create a form.
 7. Configure the form fields, currency and optional Bitcoin discount.
 8. Copy the generated shortcode to a WordPress page.
 9. Make a test payment.
@@ -169,7 +169,7 @@ Depending on the merchant setup and supported partner integrations, Bitcoin paym
 
 == Screenshots ==
 
-1. Install Bitcoin Invoice Form from the WordPress Plugin Directory
+1. Install Coinsnap Invoice from the WordPress Plugin Directory
 2. Coinsnap payment-provider settings
 3. BTCPay Server payment-provider settings
 4. BTCPay Server setup wizard
@@ -177,10 +177,16 @@ Depending on the merchant setup and supported partner integrations, Bitcoin paym
 6. Invoice Form configuration
 7. Bitcoin discount configuration
 8. Transactions overview
-9. Bitcoin Invoice Form on the website
+9. Coinsnap Invoice on the website
 10. Bitcoin and Lightning payment QR code
 
 == Changelog ==
+
+= 1.1.4 :: 2026-12-17 =
+* Update: The plugin is now called "Coinsnap Invoice" and has a new icon in the WordPress menu. All Coinsnap plugins are listed together in the menu.
+* Update: Payments, settings and the webhook now run on the shared Coinsnap payment library that all Coinsnap plugins use.
+* Fix: The success message after payment and the currency selector are styled correctly.
+* Fix: Issues reported by the WordPress Plugin Check are resolved.
 
 = 1.1.3 :: 2026-12-01 =
 * Fixed: on a new Coinsnap store that has no webhook yet, the settings showed "Webhook: not connected" and the webhook was never created. It is now created when you save the settings or click "Connect webhook".
